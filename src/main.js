@@ -1,4 +1,5 @@
-import { initStore } from './store.js';
+import { initStore, emptyDropped } from './store.js';
+import { toast } from './ui.js';
 import { initDrive } from './drive.js';
 import { initLibrary } from './library.js';
 import { initSettings } from './settingsView.js';
@@ -35,4 +36,5 @@ window.addEventListener('oled-open', openOled);
   initLibrary();
   initSettings();
   initDrive();
+  if (emptyDropped) toast(`이전 버전의 빈 영상 ${emptyDropped}개를 정리했어요`);
 })();

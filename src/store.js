@@ -21,8 +21,23 @@ export async function initStore() {
     clips = JSON.parse(r.data);
   } catch { clips = []; }
   emit();
-  if (Capacitor.isNativePlatform()) recoverOrphans();
+  if (Capacitor.isNativePlatform()) { await dropEmpty(); recoverOrphans(); }
 }
+
+/** 예전 버전(0.3.4 이하)에서 내용 없이 저장된 빈 영상 기록을 정리 */
+async function dropEmpty() {
+  const keep = [];
+  let dropped = 0;
+  for (const c of clips) {
+    let size = -1;
+    try { size = (await Filesystem.stat({ path: c.name, directory: DIR })).size; } catch { size = 0; }
+    if (size < 1024) { dropped++; try { await Filesystem.deleteFile({ path: c.name, directory: DIR }); } catch {} continue; }
+    keep.push(size !== c.size ? { ...c, size } : c);
+  }
+  if (dropped || keep.some((c, i) => c !== clips[i])) { clips = keep; await saveIndex(); }
+  emptyDropped = dropped;
+}
+export let emptyDropped = 0;
 
 /** 앱이 녹화 중에 강제로 꺼졌을 때 남은 임시 파일을 영상으로 살려 낸다 */
 async function recoverOrphans() {
@@ -53,7 +68,13 @@ function saveIndex() {
   return saveChain;
 }
 
-const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = no; r.readAsDataURL(blob); });
+// 주의: 녹화 형식 이름에 쉼표가 들어 있어(video/mp4;codecs=avc1,opus) 'base64,' 뒤를 잘라야 한다
+const toB64 = (blob) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => { const s = String(r.result); const i = s.indexOf('base64,'); ok(i >= 0 ? s.slice(i + 7) : ''); };
+  r.onerror = no;
+  r.readAsDataURL(blob);
+});
 
 /** 녹화 중인 한 구간을 파일로 조금씩(1초 단위) 이어 쓰는 작성기 */
 export function createWriter(meta) {
