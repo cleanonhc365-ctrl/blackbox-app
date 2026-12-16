@@ -45,7 +45,7 @@
 
     <!-- 2. 보관함 -->
     <section id="screen-library" class="screen">
-      <header class="top"><h1>녹화 보관함</h1></header>
+      <header class="top"><h1>녹화 보관함</h1><button class="chip" id="btn-select" style="min-height:36px;padding:0 14px;font-size:13px">선택</button></header>
       <div class="scroll">
         <div class="card">
           <div class="row-between"><b id="lib-used">0MB 사용 중</b><span class="muted" id="lib-limit">한도 1GB</span></div>
@@ -57,6 +57,11 @@
           <button data-f="all" class="on">전체</button><button data-f="locked">잠금됨</button><button data-f="today">오늘</button>
         </div>
         <div id="clip-list" class="list"></div>
+      </div>
+      <div class="select-bar hidden" id="select-bar">
+        <button id="sel-all" class="sel-btn">전체 선택</button>
+        <span id="sel-count" class="sel-count">0개 선택</span>
+        <button id="sel-del" class="sel-del" disabled>삭제</button>
       </div>
     </section>
 

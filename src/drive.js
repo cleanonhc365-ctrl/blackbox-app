@@ -334,7 +334,7 @@ export function initDrive() {
   onClips(() => {
     const u = usage();
     const used = u.all / 1048576;
-    $('chip-storage').textContent = `저장 ${used < 10 ? used.toFixed(1) : Math.round(used)}MB / ${settings.get('limitMB') >= 1024 ? settings.get('limitMB') / 1024 + 'GB' : settings.get('limitMB') + 'MB'}`;
+    $('chip-storage').textContent = `저장 ${used >= 1024 ? (used / 1024).toFixed(1) + 'GB' : (used < 10 ? used.toFixed(1) : Math.round(used)) + 'MB'} / ${settings.get('limitMB') >= 1024 ? settings.get('limitMB') / 1024 + 'GB' : settings.get('limitMB') + 'MB'}`;
   });
   updateRecUI();
   startCamera().then(() => startGps()).catch(() => {});

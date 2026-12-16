@@ -25,7 +25,7 @@ const GROUPS = [
     tog('oledAuto', '5분 후 OLED 절전 시계', '화면을 5분간 안 만지면 시계 화면으로 바꿔요'),
   ] },
   { title: '저장 공간', items: [
-    seg3('limitMB', '보관 한도', [[512, '500MB'], [1024, '1GB'], [2048, '2GB']]),
+    seg3('limitMB', '보관 한도', [[1024, '1GB'], [10240, '10GB'], [30720, '30GB']]),
     tog('fifo', '한도 초과 시 자동 정리', '잠금 영상은 지우지 않아요'),
   ] },
 ];
@@ -40,7 +40,7 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3.1 · 1단계 (주행 녹화 · 보관함)</div>';
+  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3.2 · 1단계 (주행 녹화 · 보관함)</div>';
 }
 
 export function initSettings() {

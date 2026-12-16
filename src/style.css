@@ -116,3 +116,15 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
   #screen-drive .controls { grid-column: 2; grid-row: 2 / 4; flex-direction: column; padding: 0 16px; gap: 12px; justify-content: center; }
   .tabs { padding-bottom: 6px; } .tabs button { min-height: 40px; flex-direction: row; gap: 6px; }
 }
+
+/* 보관함 선택 삭제 */
+.select-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line2); background: #121418; }
+.sel-btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; }
+.sel-count { flex: 1; font-size: 14px; color: #C9CDD3; }
+.sel-del { min-height: 44px; padding: 0 18px; border-radius: 10px; border: none; background: var(--red); color: #fff; font-size: 14px; font-weight: 700; }
+.sel-del:disabled { background: #2A2D33; color: var(--muted); }
+.sel-del.confirm { background: #B3261E; }
+.check { width: 28px; height: 28px; flex: none; border-radius: 8px; border: 2px solid #5A606A; background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; color: #1A1200; }
+.check.on { background: var(--amber); border-color: var(--amber); }
+.clip.picked { border-color: var(--amber); }
+#btn-select.on { background: var(--amber); color: #1A1200; border-color: var(--amber); font-weight: 700; }
