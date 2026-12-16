@@ -6,3 +6,7 @@ android/.gradle/
 android/local.properties
 *.keystore
 *.jks
+
+# 테스트(debug) 빌드 전용 고정 키는 예외로 올림. 비밀번호는 공개된 기본값(android).
+# 플레이스토어용(release) 키는 절대 올리지 말 것.
+!android/app/debug-fixed.keystore
