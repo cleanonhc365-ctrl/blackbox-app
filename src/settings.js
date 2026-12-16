@@ -9,6 +9,8 @@ const DEFAULTS = {
   oledAuto: true,   // 5분 후 OLED 절전 시계
   limitMB: 1024,    // 보관 한도
   fifo: true,       // 한도 초과 시 자동 정리
+  lens: '기본',     // 카메라 렌즈
+  orient: '자동',   // 화면 방향: 자동 / 가로 / 세로
 };
 const KEY = 'bb.settings.v1';
 let cur = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

@@ -10,6 +10,7 @@ const GROUPS = [
   { title: '녹화', items: [
     seg3('seg', '분할 주기', [[15, '15초'], [60, '1분'], [180, '3분']]),
     seg3('quality', '녹화 화질', [['720p', '720p'], ['1080p', '1080p'], ['절약', '절약']]),
+    seg3('orient', '화면 방향', [['자동', '자동 회전'], ['가로', '가로 고정'], ['세로', '세로 고정']]),
     tog('mic', '실내 음성 녹음', '끄면 대화 내용이 영상에 담기지 않아요'),
     tog('gps', '위치·주소·속도 각인', '영상 아래에 주소와 km/h를 함께 새겨요'),
   ] },
@@ -39,7 +40,7 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.2.2 · 1단계 (주행 녹화 · 보관함)</div>';
+  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3 · 1단계 (주행 녹화 · 보관함)</div>';
 }
 
 export function initSettings() {

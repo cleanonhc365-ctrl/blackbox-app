@@ -7,6 +7,8 @@ import { createWriter, setLocked, getClips, usage, onClips } from './store.js';
 import { toast } from './ui.js';
 
 const Geocoder = registerPlugin('Geocoder');
+const Device = registerPlugin('Device');
+const applyOrientation = () => { if (Capacitor.isNativePlatform()) Device.setOrientation({ mode: { '자동': 'auto', '가로': 'landscape', '세로': 'portrait' }[settings.get('orient')] || 'auto' }).catch(() => {}); };
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
 const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
@@ -32,29 +34,83 @@ const MIME = ['video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1', 'video/mp4'
   .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 
 /* ---------- 카메라 ---------- */
-export async function startCamera() {
+let micStream = null;      // 마이크는 따로 잡아 두어 렌즈를 바꿔도 소리가 끊기지 않게
+let lensOptions = [];      // [{label, deviceId?, zoom?}]
+let lensIdx = 0;
+
+async function ensureMic() {
+  if (micStream) return;
+  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }); }
+  catch (e) { toast('마이크 권한이 없어서 소리 없이 녹화해요'); }
+}
+
+async function openVideo(opt) {
   const q = QUALITY[settings.get('quality')];
-  camStream?.getTracks().forEach((t) => t.stop());
+  const base = { width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } };
+  const video = opt?.deviceId ? { ...base, deviceId: { exact: opt.deviceId } } : { ...base, facingMode: { ideal: 'environment' } };
+  const st = await navigator.mediaDevices.getUserMedia({ video });
+  if (opt?.zoom) {
+    const tr = st.getVideoTracks()[0];
+    try { await tr.applyConstraints({ advanced: [{ zoom: opt.zoom }] }); } catch {}
+  }
+  return st;
+}
+
+/** 뒷면 카메라 목록(기종마다 광각·망원이 따로 보이거나, 0.6배 줌으로 보임) */
+async function findLenses() {
+  const list = [{ label: '기본' }];
   try {
-    camStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } },
-      audio: { echoCancellation: false, noiseSuppression: true },
-    });
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+    const back = devs.filter((d) => /back|rear|environment|후면/i.test(d.label));
+    const tr = camStream?.getVideoTracks()[0];
+    const curId = tr?.getSettings().deviceId;
+    back.filter((d) => d.deviceId !== curId).forEach((d, i) => list.push({ label: `렌즈 ${i + 2}`, deviceId: d.deviceId }));
+    const caps = tr?.getCapabilities?.();
+    if (caps?.zoom && caps.zoom.min < 1) list.push({ label: `광각 ${caps.zoom.min}배`, zoom: caps.zoom.min });
+  } catch {}
+  lensOptions = list;
+  const saved = settings.get('lens');
+  lensIdx = Math.max(0, list.findIndex((o) => o.label === saved));
+  $('btn-lens').classList.toggle('hidden', list.length < 2);
+}
+
+export async function startCamera() {
+  try {
+    await ensureMic();
+    const next = await openVideo(lensOptions[lensIdx]);
+    camStream?.getTracks().forEach((t) => t.stop());
+    camStream = next;
   } catch (e) {
-    $('cam-msg').textContent = '카메라·마이크 권한을 허용해 주세요. (' + e.message + ')';
+    $('cam-msg').textContent = '카메라 권한을 허용해 주세요. (' + e.message + ')';
     throw e;
   }
   video.srcObject = camStream;
   await video.play();
-  const vw = video.videoWidth || q.w, vh = video.videoHeight || q.h;
-  canvas.width = vw; canvas.height = vh;
+  fitCanvas();
   $('cam-msg').classList.add('hidden');
   applyMic();
+  if (!lensOptions.length) { await findLenses(); if (lensIdx > 0) return startCamera(); }
+}
+
+async function nextLens() {
+  if (lensOptions.length < 2) { toast('이 휴대폰에서는 다른 렌즈를 찾지 못했어요'); return; }
+  lensIdx = (lensIdx + 1) % lensOptions.length;
+  settings.set('lens', lensOptions[lensIdx].label);
+  try { await startCamera(); toast(`${lensOptions[lensIdx].label} 렌즈로 바꿨어요`); }
+  catch { lensIdx = 0; settings.set('lens', '기본'); startCamera().catch(() => {}); toast('이 렌즈는 쓸 수 없어서 기본으로 돌아왔어요'); }
+}
+
+/** 휴대폰을 돌려 영상 방향이 바뀌면 캔버스 크기를 맞추고, 녹화 중이면 새 구간으로 넘긴다 */
+function fitCanvas() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh || (vw === canvas.width && vh === canvas.height)) return;
+  canvas.width = vw; canvas.height = vh;
+  if (recording && seg) rollSegment();
 }
 
 function applyMic() {
   const on = settings.get('mic');
-  camStream?.getAudioTracks().forEach((t) => (t.enabled = on));
+  micStream?.getAudioTracks().forEach((t) => (t.enabled = on));
   $('mic-badge').textContent = on ? '음성 ON' : '음성 OFF';
   $('btn-mic').classList.toggle('off', !on);
 }
@@ -66,6 +122,7 @@ function draw(t) {
   if (t - lastDraw < 30) return; // 약 30fps
   lastDraw = t;
   if (video.readyState < 2) return;
+  fitCanvas();
   const W = canvas.width, H = canvas.height;
   ctx.drawImage(video, 0, 0, W, H);
   const s = H / 720;
@@ -95,7 +152,7 @@ function draw(t) {
 function newSegment() {
   if (!outStream) {
     outStream = canvas.captureStream(30);
-    camStream.getAudioTracks().forEach((a) => outStream.addTrack(a));
+    micStream?.getAudioTracks().forEach((a) => outStream.addTrack(a));
   }
   const q = QUALITY[settings.get('quality')];
   const start = Date.now();
@@ -247,12 +304,15 @@ export function initDrive() {
   $('btn-rec').onclick = () => (recording ? stopRecording() : startRecording()).catch((e) => toast('녹화 오류: ' + e.message));
   $('btn-mic').onclick = () => { settings.set('mic', !settings.get('mic')); };
   $('btn-lock').onclick = () => protect('manual');
+  $('btn-lens').onclick = () => nextLens();
+  applyOrientation();
   $('chip-g').onclick = () => recording && protect('shock');
   window.addEventListener('devicemotion', onMotion);
   document.addEventListener('pointerdown', () => (idleSince = Date.now()), true);
   settings.onChange((k) => {
     if (k === 'mic') applyMic();
     if (k === 'quality' && !recording) startCamera().catch(() => {});
+    if (k === 'orient') applyOrientation();
     if (k === 'gps' && settings.get('gps')) startGps();
     updateRecUI();
   });

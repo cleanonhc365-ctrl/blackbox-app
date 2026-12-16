@@ -18,7 +18,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .screen.active { display: flex; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 10px; gap: 8px; }
-.top h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.top h1 { margin: 0; font-size: 20px; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 .chips { display: flex; gap: 6px; }
 .chip { padding: 4px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: #C9CDD3; font-size: 12px; white-space: nowrap; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -42,7 +42,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .schip { padding: 4px 8px; border-radius: 6px; background: #2A2110; color: #FFC85C; }
 .schip.ok { background: #12261C; color: #7FE3B0; }
 .schip.neutral { background: var(--surface); color: #C9CDD3; }
-.controls { display: flex; align-items: center; justify-content: space-around; padding: 16px 20px; }
+.controls { display: flex; align-items: center; justify-content: space-around; padding: 16px 12px; gap: 6px; }
 .round { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; }
 .round.off { color: #6B7078; }
 .rec { width: 84px; height: 84px; border-radius: 50%; border: 4px solid var(--text); background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
