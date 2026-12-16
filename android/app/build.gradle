@@ -14,7 +14,7 @@ android {
         applicationId "kr.dashcam.blackbox"
         minSdkVersion rootProject.ext.minSdkVersion
         versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
-        versionName "0.4.1"
+        versionName "0.5.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -52,6 +52,14 @@ dependencies {
     implementation "androidx.media3:media3-transformer:1.8.0"
     implementation "androidx.media3:media3-effect:1.8.0"
     implementation "androidx.media3:media3-common:1.8.0"
+    // 휴대폰 카메라 엔진(CameraX): 화면 꺼도 녹화, 영상에 글자 새기기
+    def camerax = "1.4.2"
+    implementation "androidx.camera:camera-core:$camerax"
+    implementation "androidx.camera:camera-camera2:$camerax"
+    implementation "androidx.camera:camera-lifecycle:$camerax"
+    implementation "androidx.camera:camera-video:$camerax"
+    implementation "androidx.camera:camera-view:$camerax"
+    implementation "androidx.camera:camera-effects:$camerax"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
