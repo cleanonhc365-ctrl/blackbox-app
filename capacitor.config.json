@@ -1,0 +1,8 @@
+{
+  "appId": "kr.dashcam.blackbox",
+  "appName": "주행 블랙박스",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

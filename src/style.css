@@ -1,0 +1,10 @@
+:root { color-scheme: dark; }
+body { margin: 0; background: #0A0B0D; color: #F2F3F5; font-family: system-ui, "Noto Sans KR", sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; }
+.hint { color: #9AA0A8; font-size: 14px; }
+.stage { border-radius: 12px; overflow: hidden; background: #15171B; }
+canvas { width: 100%; height: auto; display: block; }
+.row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+button { min-height: 48px; padding: 0 16px; border-radius: 10px; border: 1px solid #26292F; background: #15171B; color: #F2F3F5; font-size: 15px; }
+button#rec { background: #FF4D4F; border-color: #FF4D4F; color: #fff; font-weight: 700; }

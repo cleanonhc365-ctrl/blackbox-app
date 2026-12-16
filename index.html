@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0B0D">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>주행 블랙박스</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main id="app">
+    <h1>주행 블랙박스 · 카메라 점검</h1>
+    <p class="hint">APK 설치 후 권한·카메라·녹화가 정상인지 확인하는 첫 화면입니다. 시안 확정 후 실제 화면으로 바뀝니다.</p>
+    <div class="stage"><canvas id="out" width="1280" height="720"></canvas></div>
+    <div class="row">
+      <button id="start">카메라 켜기</button>
+      <button id="rec">10초 테스트 녹화</button>
+    </div>
+    <p id="status" class="hint">대기 중</p>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
