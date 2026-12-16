@@ -20,7 +20,7 @@ const video = document.createElement('video');
 video.playsInline = true; video.muted = true;
 
 let camStream = null;      // 카메라+마이크
-let outStream = null;      // 캔버스 + 마이크 (녹화용)
+let canvasTrack = null;    // 캔버스 영상 트랙(녹화용)
 let recording = false;
 let seg = null;            // { rec, writer, meta, startedAt, lockRequested }
 let prevClipId = null;     // 직전 구간(충격 시 같이 잠금)
@@ -39,9 +39,24 @@ let lensOptions = [];      // [{label, deviceId?, zoom?}]
 let lensIdx = 0;
 
 async function ensureMic() {
+  if (!settings.get('mic')) { releaseMic(); return; } // 음성 OFF면 마이크를 아예 열지 않음(블루투스 음악 보호)
   if (micStream) return;
-  try { micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true } }); }
-  catch (e) { toast('마이크 권한이 없어서 소리 없이 녹화해요'); }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
+    keepMusic();
+  } catch (e) { toast('마이크 권한이 없어서 소리 없이 녹화해요'); }
+}
+function releaseMic() {
+  micStream?.getTracks().forEach((t) => t.stop());
+  micStream = null;
+}
+let musicTimer = null;
+function keepMusic() {
+  if (!Capacitor.isNativePlatform()) return;
+  clearInterval(musicTimer);
+  const fix = () => Device.normalAudio().catch(() => {});
+  fix(); setTimeout(fix, 500); setTimeout(fix, 1500);
+  musicTimer = setInterval(() => { if (micStream) fix(); else clearInterval(musicTimer); }, 4000);
 }
 
 async function openVideo(opt) {
@@ -108,9 +123,11 @@ function fitCanvas() {
   if (recording && seg) rollSegment();
 }
 
-function applyMic() {
+async function applyMic() {
   const on = settings.get('mic');
-  micStream?.getAudioTracks().forEach((t) => (t.enabled = on));
+  const had = !!micStream;
+  await ensureMic();
+  if (recording && seg && had !== !!micStream) rollSegment(); // 소리 있음/없음이 바뀌면 새 구간으로
   $('mic-badge').textContent = on ? '음성 ON' : '음성 OFF';
   $('btn-mic').classList.toggle('off', !on);
 }
@@ -150,10 +167,8 @@ function draw(t) {
 
 /* ---------- 분할 녹화 ---------- */
 function newSegment() {
-  if (!outStream) {
-    outStream = canvas.captureStream(30);
-    micStream?.getAudioTracks().forEach((a) => outStream.addTrack(a));
-  }
+  if (!canvasTrack || canvasTrack.readyState === 'ended') canvasTrack = canvas.captureStream(30).getVideoTracks()[0];
+  const outStream = new MediaStream([canvasTrack, ...(micStream ? micStream.getAudioTracks() : [])]);
   const q = QUALITY[settings.get('quality')];
   const start = Date.now();
   const meta = { id: String(start), start, mime: MIME, tag: '주행', locked: false };

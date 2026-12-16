@@ -40,7 +40,7 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3 · 1단계 (주행 녹화 · 보관함)</div>';
+  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3.1 · 1단계 (주행 녹화 · 보관함)</div>';
 }
 
 export function initSettings() {
