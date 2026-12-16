@@ -62,6 +62,7 @@ export function createWriter(meta) {
   const native = Capacitor.isNativePlatform();
   let chain = native ? Filesystem.writeFile({ path: raw, directory: DIR, data: '' }).catch(() => {}) : Promise.resolve();
   let size = 0;
+  let appendErrors = 0, lastAppendError = '';
   const webParts = []; // 웹(개발용)에서는 모았다가 한 번에 저장
   return {
     name,
@@ -71,13 +72,13 @@ export function createWriter(meta) {
       chain = chain.then(async () => {
         const data = await toB64(blob);
         if (data) await Filesystem.appendFile({ path: raw, directory: DIR, data });
-      }).catch((e) => console.error('append', e));
+      }).catch((e) => { appendErrors++; lastAppendError = String(e?.message || e); console.error('append', e); });
     },
     async finish(extra) {
       await chain;
       if (!native && size) await Filesystem.writeFile({ path: name, directory: DIR, data: await toB64(new Blob(webParts, { type: meta.mime })) });
       if (size === 0) { try { await Filesystem.deleteFile({ path: native ? raw : name, directory: DIR }); } catch {} return null; }
-      let std = false;
+      let std = false, convertError = '';
       if (native) {
         // 표준 mp4(H.264 + AAC)로 변환해야 카카오톡·안전신문고에서 열린다
         try {
@@ -85,11 +86,12 @@ export function createWriter(meta) {
           size = r.size || size; std = true;
           await Filesystem.deleteFile({ path: raw, directory: DIR }).catch(() => {});
         } catch (e) {
+          convertError = String(e?.message || e);
           console.error('convert', e);
           await Filesystem.rename({ from: raw, to: name, directory: DIR, toDirectory: DIR }).catch(() => {});
         }
       }
-      const clip = { ...meta, ...extra, name, size, std, mime: std ? 'video/mp4' : meta.mime };
+      const clip = { ...meta, ...extra, name, size, std, mime: std ? 'video/mp4' : meta.mime, convertError, appendErrors, lastAppendError };
       clips = [clip, ...clips];
       await saveIndex();
       await enforceLimit();
@@ -141,4 +143,23 @@ export async function playableSrc(c) {
   const bin = atob(r.data); const u8 = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   return URL.createObjectURL(new Blob([u8], { type: c.mime || 'video/mp4' }));
+}
+
+/** 문제 진단: 최근 영상 파일의 실제 상태를 글로 정리 */
+export async function diagnose() {
+  const lines = [`기록된 영상 ${clips.length}개`];
+  try {
+    const files = (await Filesystem.readdir({ path: 'rec', directory: DIR })).files;
+    lines.push('폴더: ' + files.map((f) => `${f.name}(${Math.round((f.size || 0) / 1024)}KB)`).slice(0, 8).join(', '));
+  } catch (e) { lines.push('폴더 읽기 실패: ' + e.message); }
+  for (const c of [...clips].sort((a, b) => b.start - a.start).slice(0, 3)) {
+    let st = '?', head = '?';
+    try { st = Math.round((await Filesystem.stat({ path: c.name, directory: DIR })).size / 1024) + 'KB'; } catch (e) { st = '없음(' + e.message + ')'; }
+    try {
+      const r = await Filesystem.readFile({ path: c.name, directory: DIR, offset: 0, length: 12 });
+      const bin = atob(typeof r.data === 'string' ? r.data.slice(0, 16) : ''); head = [...bin.slice(0, 12)].map((ch) => (ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) < 127 ? ch : '.')).join('');
+    } catch (e) { head = '읽기 실패'; }
+    lines.push(`- ${c.id}: 기록 ${Math.round(c.size / 1024)}KB / 실제 ${st} / 변환 ${c.std ? '성공' : '실패'}${c.convertError ? ' [' + c.convertError + ']' : ''} / 쓰기 오류 ${c.appendErrors ?? '?'}${c.lastAppendError ? ' [' + c.lastAppendError + ']' : ''} / 형식 ${c.mime} / 머리 "${head}"`);
+  }
+  return lines.join('\n');
 }

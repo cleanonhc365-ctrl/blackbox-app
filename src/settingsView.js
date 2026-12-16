@@ -1,6 +1,6 @@
 // 설정 화면
 import { settings } from './settings.js';
-import { enforceLimit } from './store.js';
+import { enforceLimit, diagnose } from './store.js';
 import { isRecording } from './drive.js';
 import { toast } from './ui.js';
 
@@ -40,13 +40,14 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="muted small" style="padding:0 4px">버전 0.3.3 · 1단계 (주행 녹화 · 보관함)</div>';
+  }).join('')}</div>`).join('') + '<div class="group"><div class="group-title">문제 진단</div><button class="chip" id="btn-diag" style="min-height:44px">진단 정보 보기</button><pre id="diag-out" style="white-space:pre-wrap;font-size:12px;color:#C9CDD3;margin:0"></pre></div>' + '<div class="muted small" style="padding:0 4px">버전 0.3.4 · 1단계 (주행 녹화 · 보관함)</div>';
 }
 
 export function initSettings() {
   render();
   document.getElementById('settings-body').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
+    if (b.id === 'btn-diag') { const o = document.getElementById('diag-out'); o.textContent = '확인 중…'; diagnose().then((t) => (o.textContent = t)).catch((err) => (o.textContent = '진단 실패: ' + err.message)); return; }
     if (b.dataset.k) {
       const k = b.dataset.k; const raw = b.dataset.v;
       const val = typeof settings.get(k) === 'number' ? Number(raw) : raw;
