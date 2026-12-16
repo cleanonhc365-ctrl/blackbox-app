@@ -2,6 +2,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { settings } from './settings.js';
+import { toStandardMp4, absUri } from './media.js';
 
 const DIR = Directory.Data;
 const INDEX = 'rec/index.json';
@@ -20,6 +21,29 @@ export async function initStore() {
     clips = JSON.parse(r.data);
   } catch { clips = []; }
   emit();
+  if (Capacitor.isNativePlatform()) recoverOrphans();
+}
+
+/** 앱이 녹화 중에 강제로 꺼졌을 때 남은 임시 파일을 영상으로 살려 낸다 */
+async function recoverOrphans() {
+  let files = [];
+  try { files = (await Filesystem.readdir({ path: 'rec', directory: DIR })).files.map((f) => f.name); } catch { return; }
+  for (const f of files.filter((n) => n.endsWith('.raw.mp4'))) {
+    const id = f.replace('.raw.mp4', '');
+    if (clips.some((c) => c.id === id)) continue;
+    const raw = `rec/${f}`, name = `rec/${id}.mp4`;
+    let size = 0, std = false, dur = 0;
+    try {
+      const r = await toStandardMp4(await absUri(raw, DIR), await absUri(name, DIR));
+      size = r.size; std = true; dur = Math.round((r.durationMs || 0) / 1000);
+      await Filesystem.deleteFile({ path: raw, directory: DIR }).catch(() => {});
+    } catch {
+      try { size = (await Filesystem.stat({ path: raw, directory: DIR })).size; await Filesystem.rename({ from: raw, to: name, directory: DIR, toDirectory: DIR }); } catch { continue; }
+    }
+    if (!size) continue;
+    clips = [{ id, name, start: Number(id), dur, size, std, mime: 'video/mp4', tag: '복구됨', locked: false }, ...clips];
+    await saveIndex();
+  }
 }
 
 function saveIndex() {
@@ -34,8 +58,9 @@ const toB64 = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.
 /** 녹화 중인 한 구간을 파일로 조금씩(1초 단위) 이어 쓰는 작성기 */
 export function createWriter(meta) {
   const name = `rec/${meta.id}.mp4`;
+  const raw = `rec/${meta.id}.raw.mp4`; // 녹화 중 임시 파일(조각 mp4)
   const native = Capacitor.isNativePlatform();
-  let chain = native ? Filesystem.writeFile({ path: name, directory: DIR, data: '' }).catch(() => {}) : Promise.resolve();
+  let chain = native ? Filesystem.writeFile({ path: raw, directory: DIR, data: '' }).catch(() => {}) : Promise.resolve();
   let size = 0;
   const webParts = []; // 웹(개발용)에서는 모았다가 한 번에 저장
   return {
@@ -45,14 +70,26 @@ export function createWriter(meta) {
       if (!native) { webParts.push(blob); return; }
       chain = chain.then(async () => {
         const data = await toB64(blob);
-        if (data) await Filesystem.appendFile({ path: name, directory: DIR, data });
+        if (data) await Filesystem.appendFile({ path: raw, directory: DIR, data });
       }).catch((e) => console.error('append', e));
     },
     async finish(extra) {
       await chain;
       if (!native && size) await Filesystem.writeFile({ path: name, directory: DIR, data: await toB64(new Blob(webParts, { type: meta.mime })) });
-      if (size === 0) { try { await Filesystem.deleteFile({ path: name, directory: DIR }); } catch {} return null; }
-      const clip = { ...meta, ...extra, name, size };
+      if (size === 0) { try { await Filesystem.deleteFile({ path: native ? raw : name, directory: DIR }); } catch {} return null; }
+      let std = false;
+      if (native) {
+        // 표준 mp4(H.264 + AAC)로 변환해야 카카오톡·안전신문고에서 열린다
+        try {
+          const r = await toStandardMp4(await absUri(raw, DIR), await absUri(name, DIR));
+          size = r.size || size; std = true;
+          await Filesystem.deleteFile({ path: raw, directory: DIR }).catch(() => {});
+        } catch (e) {
+          console.error('convert', e);
+          await Filesystem.rename({ from: raw, to: name, directory: DIR, toDirectory: DIR }).catch(() => {});
+        }
+      }
+      const clip = { ...meta, ...extra, name, size, std, mime: std ? 'video/mp4' : meta.mime };
       clips = [clip, ...clips];
       await saveIndex();
       await enforceLimit();

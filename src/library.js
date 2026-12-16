@@ -1,9 +1,10 @@
 // 녹화 보관함: 목록, 재생, 잠금, 공유, 삭제
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
-import { onClips, setLocked, deleteClip, usage, clipUri, playableSrc } from './store.js';
+import { onClips, setLocked, deleteClip, usage, playableSrc } from './store.js';
 import { settings } from './settings.js';
 import { toast, esc } from './ui.js';
+import { prepareShareFile } from './media.js';
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, '0');
@@ -61,7 +62,9 @@ async function onAction(e) {
     }
     if (act === 'share') {
       if (!Capacitor.isNativePlatform()) { toast('공유는 설치된 앱에서 할 수 있어요'); return; }
-      await Share.share({ title: '블랙박스 영상', url: await clipUri(c) });
+      toast('공유할 파일을 준비하고 있어요…');
+      const uri = await prepareShareFile(c);
+      await Share.share({ title: '블랙박스 영상', files: [uri] });
     }
     if (act === 'play') {
       const v = $('player-video');
