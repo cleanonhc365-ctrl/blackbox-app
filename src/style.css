@@ -128,3 +128,5 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .check.on { background: var(--amber); border-color: var(--amber); }
 .clip.picked { border-color: var(--amber); }
 #btn-select.on { background: var(--amber); color: #1A1200; border-color: var(--amber); font-weight: 700; }
+.pill.ext { top: auto; bottom: calc(var(--safe-bottom) + 24px); right: 50%; transform: translateX(50%); }
+.player-msg { position: absolute; left: 16px; right: 16px; top: 45%; text-align: center; color: #C9CDD3; font-size: 14px; }

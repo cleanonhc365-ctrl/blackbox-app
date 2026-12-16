@@ -1,6 +1,10 @@
 package kr.dashcam.blackbox;
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.core.content.FileProvider;
+import java.io.File;
 import android.content.pm.ActivityInfo;
 import android.media.AudioManager;
 import android.os.Build;
@@ -34,6 +38,22 @@ public class DevicePlugin extends Plugin {
             if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice();
             if (am.isBluetoothScoOn()) { am.stopBluetoothSco(); am.setBluetoothScoOn(false); }
             if (am.getMode() != AudioManager.MODE_NORMAL) am.setMode(AudioManager.MODE_NORMAL);
+            call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** 휴대폰 기본 동영상 플레이어(삼성 갤러리 등)로 열기 */
+    @PluginMethod
+    public void openVideo(PluginCall call) {
+        try {
+            String p = call.getString("path");
+            if (p == null) { call.reject("path 필요"); return; }
+            if (p.startsWith("file://")) p = Uri.parse(p).getPath();
+            Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", new File(p));
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(u, "video/mp4");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(Intent.createChooser(i, "영상 재생").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             call.resolve();
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
