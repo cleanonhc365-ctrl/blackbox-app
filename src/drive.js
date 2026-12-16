@@ -1,0 +1,268 @@
+// 주행 녹화: 카메라 → 캔버스 합성(타임스탬프·속도·주소) → 분할 연속 녹화 + 충격 잠금
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Geolocation } from '@capacitor/geolocation';
+import { KeepAwake } from '@capacitor-community/keep-awake';
+import { settings, QUALITY, SENS_G } from './settings.js';
+import { createWriter, setLocked, getClips, usage, onClips } from './store.js';
+import { toast } from './ui.js';
+
+const Geocoder = registerPlugin('Geocoder');
+const $ = (id) => document.getElementById(id);
+const pad = (n) => String(n).padStart(2, '0');
+const stamp = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const mmss = (s) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+
+const canvas = $('cam');
+const ctx = canvas.getContext('2d', { alpha: false });
+const video = document.createElement('video');
+video.playsInline = true; video.muted = true;
+
+let camStream = null;      // 카메라+마이크
+let outStream = null;      // 캔버스 + 마이크 (녹화용)
+let recording = false;
+let seg = null;            // { rec, writer, meta, startedAt, lockRequested }
+let prevClipId = null;     // 직전 구간(충격 시 같이 잠금)
+let segTimer = null;
+let gps = { lat: null, lon: null, kmh: null, addr: '', ok: false };
+let lastGeo = { t: 0, lat: 0, lon: 0 };
+let lastShock = 0;
+let idleSince = Date.now();
+
+const MIME = ['video/mp4;codecs=avc1,mp4a', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+  .find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+
+/* ---------- 카메라 ---------- */
+export async function startCamera() {
+  const q = QUALITY[settings.get('quality')];
+  camStream?.getTracks().forEach((t) => t.stop());
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } },
+      audio: { echoCancellation: false, noiseSuppression: true },
+    });
+  } catch (e) {
+    $('cam-msg').textContent = '카메라·마이크 권한을 허용해 주세요. (' + e.message + ')';
+    throw e;
+  }
+  video.srcObject = camStream;
+  await video.play();
+  const vw = video.videoWidth || q.w, vh = video.videoHeight || q.h;
+  canvas.width = vw; canvas.height = vh;
+  $('cam-msg').classList.add('hidden');
+  applyMic();
+}
+
+function applyMic() {
+  const on = settings.get('mic');
+  camStream?.getAudioTracks().forEach((t) => (t.enabled = on));
+  $('mic-badge').textContent = on ? '음성 ON' : '음성 OFF';
+  $('btn-mic').classList.toggle('off', !on);
+}
+
+/* ---------- 화면 합성 ---------- */
+let lastDraw = 0;
+function draw(t) {
+  requestAnimationFrame(draw);
+  if (t - lastDraw < 30) return; // 약 30fps
+  lastDraw = t;
+  if (video.readyState < 2) return;
+  const W = canvas.width, H = canvas.height;
+  ctx.drawImage(video, 0, 0, W, H);
+  const s = H / 720;
+  const line1 = stamp(new Date());
+  const parts = [];
+  if (settings.get('gps')) {
+    if (gps.kmh != null) parts.push(`${gps.kmh} km/h`);
+    if (gps.addr) parts.push(gps.addr);
+  }
+  const line2 = parts.join(' · ');
+  ctx.font = `bold ${Math.round(30 * s)}px monospace`;
+  const w1 = ctx.measureText(line1).width;
+  ctx.font = `${Math.round(20 * s)}px sans-serif`;
+  const w2 = line2 ? ctx.measureText(line2).width : 0;
+  const boxW = Math.max(w1, w2) + 24 * s;
+  const boxH = (line2 ? 74 : 46) * s;
+  const x = 16 * s, y = H - boxH - 16 * s;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x, y, boxW, boxH);
+  ctx.fillStyle = '#fff';
+  ctx.font = `bold ${Math.round(30 * s)}px monospace`;
+  ctx.fillText(line1, x + 12 * s, y + 34 * s);
+  if (line2) { ctx.font = `${Math.round(20 * s)}px sans-serif`; ctx.fillText(line2, x + 12 * s, y + 62 * s); }
+}
+
+/* ---------- 분할 녹화 ---------- */
+function newSegment() {
+  if (!outStream) {
+    outStream = canvas.captureStream(30);
+    camStream.getAudioTracks().forEach((a) => outStream.addTrack(a));
+  }
+  const q = QUALITY[settings.get('quality')];
+  const start = Date.now();
+  const meta = { id: String(start), start, mime: MIME, tag: '주행', locked: false };
+  const writer = createWriter(meta);
+  const rec = new MediaRecorder(outStream, { mimeType: MIME || undefined, videoBitsPerSecond: q.bps, audioBitsPerSecond: 96_000 });
+  const s = { rec, writer, meta, startedAt: start, lockRequested: false, tag: '주행', addr: gps.addr, lat: gps.lat, lon: gps.lon };
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) writer.append(e.data); };
+  rec.onstop = async () => {
+    const dur = Math.round((Date.now() - s.startedAt) / 1000);
+    const clip = await writer.finish({ dur, locked: s.lockRequested, tag: s.tag, addr: s.addr || gps.addr, lat: s.lat ?? gps.lat, lon: s.lon ?? gps.lon });
+    if (clip) prevClipId = clip.id;
+  };
+  rec.start(1000);
+  return s;
+}
+
+function rollSegment() {
+  const old = seg;
+  seg = newSegment();     // 새 구간을 먼저 시작해서 끊김 없이
+  old?.rec.state !== 'inactive' && old.rec.stop();
+}
+
+export async function startRecording() {
+  if (recording) return;
+  if (!camStream) await startCamera();
+  if (!window.MediaRecorder) { toast('이 기기에서는 녹화를 지원하지 않아요'); return; }
+  recording = true;
+  seg = newSegment();
+  segTimer = setInterval(tick, 1000);
+  if (settings.get('wake')) KeepAwake.keepAwake().catch(() => {});
+  idleSince = Date.now();
+  updateRecUI();
+}
+
+export async function stopRecording() {
+  if (!recording) return;
+  recording = false;
+  clearInterval(segTimer);
+  seg?.rec.state !== 'inactive' && seg.rec.stop();
+  seg = null;
+  KeepAwake.allowSleep().catch(() => {});
+  updateRecUI();
+}
+
+function tick() {
+  if (!recording || !seg) return;
+  const len = settings.get('seg');
+  const el = Math.floor((Date.now() - seg.startedAt) / 1000);
+  if (el >= len) rollSegment();
+  updateRecUI();
+  if (settings.get('oledAuto') && Date.now() - idleSince > 5 * 60_000 && document.getElementById('oled').classList.contains('hidden')) {
+    window.dispatchEvent(new CustomEvent('oled-open'));
+  }
+}
+
+function updateRecUI() {
+  const b = $('rec-badge');
+  const len = settings.get('seg');
+  $('btn-rec').classList.toggle('on', recording);
+  if (recording && seg) {
+    const el = Math.min(len, Math.floor((Date.now() - seg.startedAt) / 1000));
+    b.innerHTML = `<span class="dot"></span>REC ${mmss(el)} / ${mmss(len)}`;
+    $('seg-fill').style.width = `${(el / len) * 100}%`;
+  } else {
+    b.textContent = '대기 중';
+    $('seg-fill').style.width = '0';
+  }
+  $('st-seg').textContent = `분할 ${len === 15 ? '15초' : len === 60 ? '1분' : '3분'}`;
+  $('oled-rec').textContent = recording ? '● 녹화 중' : '녹화 꺼짐';
+}
+
+/* ---------- 잠금(충격/수동) ---------- */
+async function protect(kind) {
+  if (!recording || !seg) { toast('녹화 중일 때만 보호할 수 있어요'); return; }
+  seg.lockRequested = true;
+  seg.tag = kind === 'shock' ? '충격 감지' : '수동 보호';
+  // 직전 구간도 함께 잠금(사고가 구간 경계에 걸리는 경우 대비)
+  const prev = getClips().find((c) => c.id === prevClipId);
+  if (prev && Date.now() - prev.start < (settings.get('seg') + 5) * 1000 * 2) await setLocked(prev.id, true);
+  const banner = $('lock-banner');
+  $('lock-text').textContent = (kind === 'shock' ? '충격 감지' : '수동 보호') + ' · 직전 구간과 현재 구간을 잠갔어요';
+  banner.classList.remove('hidden');
+  clearTimeout(protect.t);
+  protect.t = setTimeout(() => banner.classList.add('hidden'), 6000);
+  navigator.vibrate?.(200);
+}
+
+function onMotion(e) {
+  const a = e.acceleration;
+  let g;
+  if (a && a.x != null) g = Math.hypot(a.x, a.y, a.z) / 9.81;
+  else if (e.accelerationIncludingGravity) { const b = e.accelerationIncludingGravity; g = Math.abs(Math.hypot(b.x, b.y, b.z) / 9.81 - 1); }
+  else return;
+  $('chip-g').textContent = `G ${g.toFixed(2)}`;
+  if (g >= SENS_G[settings.get('sens')] && Date.now() - lastShock > 5000) {
+    lastShock = Date.now();
+    if (recording) protect('shock');
+  }
+}
+
+/* ---------- GPS · 주소 ---------- */
+async function startGps() {
+  if (!settings.get('gps')) return;
+  try {
+    if (Capacitor.isNativePlatform()) {
+      const p = await Geolocation.checkPermissions();
+      if (p.location !== 'granted') await Geolocation.requestPermissions({ permissions: ['location'] });
+    }
+    await Geolocation.watchPosition({ enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }, (pos, err) => {
+      if (err || !pos) { setGpsChip(false); return; }
+      const { latitude: lat, longitude: lon, speed } = pos.coords;
+      gps.lat = lat; gps.lon = lon; gps.ok = true;
+      gps.kmh = speed != null && speed >= 0 ? Math.round(speed * 3.6) : gps.kmh;
+      setGpsChip(true);
+      maybeGeocode(lat, lon);
+    });
+  } catch (e) { setGpsChip(false, '위치 권한 필요'); }
+}
+
+function setGpsChip(ok, text) {
+  const el = $('st-gps');
+  el.className = 'schip' + (ok ? ' ok' : '');
+  el.textContent = text || (ok ? `GPS ${gps.kmh ?? 0} km/h` : 'GPS 찾는 중');
+}
+
+function distM(a1, o1, a2, o2) {
+  const R = 6371000, r = Math.PI / 180;
+  const x = (o2 - o1) * r * Math.cos(((a1 + a2) / 2) * r), y = (a2 - a1) * r;
+  return Math.hypot(x, y) * R;
+}
+
+async function maybeGeocode(lat, lon) {
+  const now = Date.now();
+  if (now - lastGeo.t < 30_000 && distM(lat, lon, lastGeo.lat, lastGeo.lon) < 100) return;
+  lastGeo = { t: now, lat, lon };
+  if (!Capacitor.isNativePlatform()) { gps.addr = `${lat.toFixed(4)}, ${lon.toFixed(4)}`; showAddr(); return; }
+  try {
+    const r = await Geocoder.reverse({ lat, lon });
+    gps.addr = r.short || gps.addr;
+  } catch { if (!gps.addr) gps.addr = `${lat.toFixed(4)}, ${lon.toFixed(4)}`; }
+  showAddr();
+}
+function showAddr() { const el = $('st-addr'); el.textContent = gps.addr || '주소 -'; el.className = 'schip neutral'; }
+
+/* ---------- 연결 ---------- */
+export function initDrive() {
+  requestAnimationFrame(draw);
+  $('btn-rec').onclick = () => (recording ? stopRecording() : startRecording()).catch((e) => toast('녹화 오류: ' + e.message));
+  $('btn-mic').onclick = () => { settings.set('mic', !settings.get('mic')); };
+  $('btn-lock').onclick = () => protect('manual');
+  $('chip-g').onclick = () => recording && protect('shock');
+  window.addEventListener('devicemotion', onMotion);
+  document.addEventListener('pointerdown', () => (idleSince = Date.now()), true);
+  settings.onChange((k) => {
+    if (k === 'mic') applyMic();
+    if (k === 'quality' && !recording) startCamera().catch(() => {});
+    if (k === 'gps' && settings.get('gps')) startGps();
+    updateRecUI();
+  });
+  onClips(() => {
+    const u = usage();
+    const used = u.all / 1048576;
+    $('chip-storage').textContent = `저장 ${used < 10 ? used.toFixed(1) : Math.round(used)}MB / ${settings.get('limitMB') >= 1024 ? settings.get('limitMB') / 1024 + 'GB' : settings.get('limitMB') + 'MB'}`;
+  });
+  updateRecUI();
+  startCamera().then(() => startGps()).catch(() => {});
+}
+
+export const isRecording = () => recording;

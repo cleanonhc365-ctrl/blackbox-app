@@ -2,23 +2,105 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#0A0B0D">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>주행 블랙박스</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <main id="app">
-    <h1>주행 블랙박스 · 카메라 점검</h1>
-    <p class="hint">APK 설치 후 권한·카메라·녹화가 정상인지 확인하는 첫 화면입니다. 시안 확정 후 실제 화면으로 바뀝니다.</p>
-    <div class="stage"><canvas id="out" width="1280" height="720"></canvas></div>
-    <div class="row">
-      <button id="start">카메라 켜기</button>
-      <button id="rec">10초 테스트 녹화</button>
+  <div id="app">
+    <!-- 1. 주행 -->
+    <section id="screen-drive" class="screen active">
+      <header class="top">
+        <h1><svg class="ic amber" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>주행 블랙박스</h1>
+        <div class="chips">
+          <span class="chip" id="chip-storage">저장 0MB</span>
+          <span class="chip" id="chip-g">G 0.00</span>
+        </div>
+      </header>
+      <div class="stage">
+        <canvas id="cam" width="1280" height="720"></canvas>
+        <div class="stage-top">
+          <span class="badge" id="rec-badge">대기 중</span>
+          <span class="badge muted" id="mic-badge">음성 ON</span>
+        </div>
+        <div class="lock-banner hidden" id="lock-banner"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="lock-text"></span></div>
+        <div class="seg-bar"><div id="seg-fill"></div></div>
+        <div class="cam-msg" id="cam-msg">카메라를 준비하고 있어요…</div>
+      </div>
+      <div class="status-chips">
+        <span class="schip" id="st-gps">GPS 찾는 중</span>
+        <span class="schip" id="st-addr">주소 -</span>
+        <span class="schip neutral" id="st-seg">분할 1분</span>
+      </div>
+      <div class="controls">
+        <button class="round" id="btn-mic" aria-label="실내 음성 녹음 켜기/끄기"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button class="rec" id="btn-rec" aria-label="녹화 시작/정지"><span></span></button>
+        <button class="round blue" id="btn-lock" aria-label="지금 구간 수동 보호"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+        <button class="round amber" id="btn-clock" aria-label="OLED 절전 시계"><svg class="ic" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
+      </div>
+    </section>
+
+    <!-- 2. 보관함 -->
+    <section id="screen-library" class="screen">
+      <header class="top"><h1>녹화 보관함</h1></header>
+      <div class="scroll">
+        <div class="card">
+          <div class="row-between"><b id="lib-used">0MB 사용 중</b><span class="muted" id="lib-limit">한도 1GB</span></div>
+          <div class="usage"><div id="use-locked" class="blue-bg"></div><div id="use-normal" class="amber-bg"></div></div>
+          <div class="legend"><span><i class="blue-bg"></i><span id="lg-locked">잠금 0MB</span></span><span><i class="amber-bg"></i><span id="lg-normal">일반 0MB</span></span></div>
+          <div class="muted small">한도를 넘으면 잠금 안 된 가장 오래된 영상부터 자동 삭제돼요</div>
+        </div>
+        <div class="filters" id="filters">
+          <button data-f="all" class="on">전체</button><button data-f="locked">잠금됨</button><button data-f="today">오늘</button>
+        </div>
+        <div id="clip-list" class="list"></div>
+      </div>
+    </section>
+
+    <!-- 3. 신고편집 (2단계) -->
+    <section id="screen-editor" class="screen">
+      <header class="top"><h1>신고 영상 편집</h1></header>
+      <div class="scroll">
+        <div class="card">
+          <b>2단계에서 만들어요</b>
+          <p class="muted">구간 자르기, 화질 압축, 130MB 게이지, 번호판 확대 캡처, 신고 초안 복사가 들어갈 자리예요. 지금은 보관함에서 영상을 바로 공유할 수 있어요.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 설정 -->
+    <section id="screen-settings" class="screen">
+      <header class="top"><h1>설정</h1></header>
+      <div class="scroll" id="settings-body"></div>
+    </section>
+
+    <nav class="tabs">
+      <button data-go="drive" class="on"><svg class="ic" viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg>주행</button>
+      <button data-go="library"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>보관함</button>
+      <button data-go="editor"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg>신고편집</button>
+      <button data-go="settings"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>설정</button>
+    </nav>
+
+    <!-- OLED 절전 시계 -->
+    <div id="oled" class="oled hidden" role="button" aria-label="화면을 눌러 돌아가기">
+      <div class="oled-inner" id="oled-inner">
+        <div class="oled-rec" id="oled-rec">● 녹화 중</div>
+        <div class="oled-time" id="oled-time">00:00</div>
+        <div class="oled-sec" id="oled-sec">00초</div>
+        <div class="oled-date" id="oled-date"></div>
+      </div>
+      <div class="oled-hint">화면을 누르면 돌아가요</div>
     </div>
-    <p id="status" class="hint">대기 중</p>
-  </main>
+
+    <!-- 영상 재생 -->
+    <div id="player" class="player hidden">
+      <video id="player-video" controls playsinline></video>
+      <button id="player-close" class="pill">닫기</button>
+    </div>
+    <div id="toast" class="toast hidden"></div>
+  </div>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

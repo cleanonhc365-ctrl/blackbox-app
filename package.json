@@ -1,9 +1,11 @@
 {
   "name": "blackbox-app",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -12,9 +14,11 @@
     "apk:debug": "vite build && cap sync android && cd android && ./gradlew assembleDebug"
   },
   "dependencies": {
+    "@capacitor-community/keep-awake": "^9.0.0",
     "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/geolocation": "^9.0.0",
     "@capacitor/share": "^9.0.2"
   },
   "devDependencies": {

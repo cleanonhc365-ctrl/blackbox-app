@@ -1,0 +1,29 @@
+// 설정값: 휴대폰(localStorage)에 저장
+const DEFAULTS = {
+  seg: 60,          // 분할 주기(초): 15 / 60 / 180
+  quality: '1080p', // 720p / 1080p / 절약
+  mic: true,        // 실내 음성 녹음
+  gps: true,        // 위치·주소·속도 각인
+  sens: '보통',     // 충격 감도
+  wake: true,       // 화면 꺼짐 방지
+  oledAuto: true,   // 5분 후 OLED 절전 시계
+  limitMB: 1024,    // 보관 한도
+  fifo: true,       // 한도 초과 시 자동 정리
+};
+const KEY = 'bb.settings.v1';
+let cur = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };
+const subs = new Set();
+
+export const settings = {
+  get: (k) => cur[k],
+  all: () => ({ ...cur }),
+  set(k, v) { cur = { ...cur, [k]: v }; localStorage.setItem(KEY, JSON.stringify(cur)); subs.forEach((f) => f(k, v)); },
+  onChange: (f) => subs.add(f),
+};
+
+export const QUALITY = {
+  '1080p': { w: 1920, h: 1080, bps: 6_000_000 },
+  '720p': { w: 1280, h: 720, bps: 3_500_000 },
+  '절약': { w: 1280, h: 720, bps: 2_000_000 },
+};
+export const SENS_G = { '낮음': 2.0, '보통': 1.3, '높음': 0.8 }; // 중력 제외 가속도(g) 기준
