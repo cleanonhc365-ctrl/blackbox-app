@@ -47,7 +47,7 @@ async function openExternal(c) {
   await Device.openVideo({ path: await clipUri(c) });
 }
 
-export async function openPlayer(c) {
+export async function openPlayer(c, opts = {}) {
   playing = c;
   resetZoom();
   const el = v();
@@ -57,9 +57,12 @@ export async function openPlayer(c) {
     $('player-msg').classList.remove('hidden');
     openExternal(c).catch((err) => { $('player-msg').textContent = '재생할 수 없어요: ' + err.message; });
   };
-  el.src = await playableSrc(c);
+  el.src = opts.src || await playableSrc(c);
   $('player').classList.remove('hidden');
-  el.play().catch(() => {});
+  if (opts.t != null) { // 특정 장면에서 멈춘 채로 열기(번호판 캡처용)
+    el.addEventListener('loadedmetadata', () => { try { el.currentTime = opts.t; } catch {} }, { once: true });
+    el.pause();
+  } else el.play().catch(() => {});
 }
 
 function closePlayer() {

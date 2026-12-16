@@ -69,11 +69,67 @@
 
     <!-- 3. 신고편집 (2단계) -->
     <section id="screen-editor" class="screen">
-      <header class="top"><h1>신고 영상 편집</h1></header>
+      <header class="top"><h1>신고 영상 편집</h1><span class="chip">안전신문고 130MB 이하</span></header>
       <div class="scroll">
-        <div class="card">
-          <b>2단계에서 만들어요</b>
-          <p class="muted">구간 자르기, 화질 압축, 130MB 게이지, 번호판 확대 캡처, 신고 초안 복사가 들어갈 자리예요. 지금은 보관함에서 영상을 바로 공유할 수 있어요.</p>
+        <div class="ed-src">
+          <button id="ed-from-lib" class="ed-srcbtn primary">보관함에서 선택</button>
+          <button id="ed-from-gal" class="ed-srcbtn">갤러리에서 불러오기</button>
+          <input type="file" id="ed-file" accept="video/*" class="hidden" />
+        </div>
+        <div id="ed-empty" class="card"><b>신고할 영상을 먼저 골라 주세요</b><p class="muted">보관함의 녹화 영상이나 휴대폰 갤러리의 영상을 불러와서, 필요한 부분만 잘라 130MB 이하로 만들 수 있어요.</p></div>
+        <div id="ed-main" class="hidden">
+          <div class="ed-view">
+            <video id="ed-video" playsinline muted></video>
+            <div class="ed-stamp" id="ed-stamp"></div>
+            <button id="ed-play" class="ed-playbtn" aria-label="미리보기">▶</button>
+          </div>
+          <div class="ed-joinrow">
+            <button id="ed-prev" class="ed-mini">◀ 앞 구간 붙이기</button>
+            <span id="ed-parts" class="muted ed-partinfo"></span>
+            <button id="ed-next" class="ed-mini">뒤 구간 붙이기 ▶</button>
+          </div>
+          <div class="card ed-card">
+            <div class="ed-row"><b>구간 자르기</b><span id="ed-range" class="ed-amber"></span></div>
+            <div class="ed-label"><span>위치</span><span id="ed-pos">00:00</span></div>
+            <input type="range" id="ed-seek" min="0" max="1000" step="1" value="0" />
+            <div class="ed-label"><span>시작</span><span id="ed-start-t">00:00</span></div>
+            <input type="range" id="ed-start" min="0" max="1000" step="1" value="0" />
+            <div class="ed-label"><span>끝</span><span id="ed-end-t">00:00</span></div>
+            <input type="range" id="ed-end" min="0" max="1000" step="1" value="1000" />
+            <div class="ed-btnrow">
+              <button id="ed-set-start" class="ed-mini">지금 위치를 시작으로</button>
+              <button id="ed-set-end" class="ed-mini">지금 위치를 끝으로</button>
+            </div>
+          </div>
+          <div class="card ed-card">
+            <b>화질 · 압축</b>
+            <div class="ed-quality" id="ed-quality"></div>
+            <div class="ed-row" style="margin-top:12px"><span>예상 용량 <b id="ed-size">0MB</b></span><span class="muted">한도 130MB</span></div>
+            <div class="ed-gauge"><div id="ed-gauge-fill"></div></div>
+            <div id="ed-msg" class="ed-msg"></div>
+          </div>
+          <div class="card ed-card">
+            <b>신고 내용 초안</b>
+            <div class="ed-chips" id="ed-kinds"></div>
+            <input id="ed-plate" class="ed-input" placeholder="차량 번호 (예: 12가 3456)" />
+            <textarea id="ed-draft" class="ed-input" rows="6"></textarea>
+            <div class="ed-btnrow">
+              <button id="ed-capture" class="ed-mini">번호판 확대 캡처</button>
+              <button id="ed-copy" class="ed-mini">초안 복사</button>
+            </div>
+          </div>
+          <div id="ed-progress" class="ed-progress hidden"><div id="ed-progress-fill"></div><span id="ed-progress-text">만드는 중…</span></div>
+          <div class="ed-final">
+            <button id="ed-save" class="ed-srcbtn">기기에 저장</button>
+            <button id="ed-share" class="ed-srcbtn primary">안전신문고로 공유</button>
+          </div>
+          <p class="muted small" style="text-align:center">공유를 누르면 안전신문고 앱을 고를 수 있어요. 앱이 안 보이면 '기기에 저장' 후 안전신문고에서 갤러리로 첨부하세요.</p>
+        </div>
+      </div>
+      <div id="ed-picker" class="ed-sheet hidden">
+        <div class="ed-sheet-in">
+          <div class="ed-row"><b>보관함에서 선택</b><button id="ed-picker-close" class="ed-mini">닫기</button></div>
+          <div id="ed-picker-list" class="ed-picker-list"></div>
         </div>
       </div>
     </section>

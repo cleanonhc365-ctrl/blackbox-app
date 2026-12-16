@@ -30,3 +30,12 @@ export async function prepareShareFile(clip) {
   }
   return absUri(name, Directory.Cache);
 }
+
+/** 신고용 영상 만들기(여러 구간 이어 붙이기 + 자르기 + 화질). onProgress(0~100) */
+export async function exportClips(items, outputUri, opts = {}, onProgress) {
+  if (!Capacitor.isNativePlatform()) throw new Error('신고용 영상은 설치된 앱에서 만들 수 있어요');
+  const sub = onProgress ? await Media.addListener('exportProgress', (e) => onProgress(e.percent)) : null;
+  const job = queue.then(() => Media.exportClips({ items, output: outputUri, ...opts }));
+  queue = job.catch(() => {});
+  try { return await job; } finally { sub?.remove(); }
+}

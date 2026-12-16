@@ -3,6 +3,7 @@ import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 import { onClips, setLocked, deleteClip, usage } from './store.js';
 import { openPlayer, initPlayer } from './player.js';
+import { editClip } from './editor.js';
 import { settings } from './settings.js';
 import { toast, esc } from './ui.js';
 import { prepareShareFile } from './media.js';
@@ -47,7 +48,7 @@ function render() {
       <div class="clip-info">
         <div class="clip-time"><span class="muted" style="font-size:12px">${d.getMonth() + 1}/${d.getDate()}</span> <b>${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</b></div>
         <div class="clip-sub">${esc(c.tag)} · ${mb(c.size)}${c.addr ? ' · ' + esc(c.addr) : ''}</div>
-        ${selecting ? `<div class="clip-actions">${dl}</div>` : `<div class="clip-actions">${dl}<button data-act="share">공유</button><button data-act="del" class="del">삭제</button></div>`}
+        ${selecting ? `<div class="clip-actions">${dl}</div>` : `<div class="clip-actions">${dl}<button data-act="report">신고</button><button data-act="share">공유</button><button data-act="del" class="del">삭제</button></div>`}
       </div>
       ${selecting ? (c.locked ? `<span class="lockbtn on" aria-label="잠금됨">${LOCK}</span>` : '') : `<button class="lockbtn ${c.locked ? 'on' : ''}" data-act="lock" aria-label="잠금 보호 켜기/끄기">${c.locked ? LOCK : UNLOCK}</button>`}
     </div>`;
@@ -113,6 +114,7 @@ async function onAction(e) {
       await Share.share({ title: '블랙박스 영상', files: [uri] });
     }
     if (act === 'play') await openPlayer(c);
+    if (act === 'report') { window.dispatchEvent(new CustomEvent('go-tab', { detail: 'editor' })); await editClip(c.id); }
   } catch (err) { if (!String(err?.message).includes('cancel')) toast('오류: ' + err.message); }
 }
 

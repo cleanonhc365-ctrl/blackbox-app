@@ -148,3 +148,46 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .pv-btn.primary { flex: 1; background: var(--amber); border-color: var(--amber); color: #1A1200; font-weight: 700; }
 .pv-hint { padding: 8px 12px 0; text-align: center; font-size: 12px; color: var(--muted); }
 @media (orientation: landscape) and (max-height: 600px) { .pv-hint { display: none; } .pv-top { padding: 2px 12px; } .pv-bar { padding: 4px 12px; } }
+
+/* 신고 편집기 */
+.ed-src, .ed-final { display: flex; gap: 8px; }
+.ed-srcbtn { flex: 1; min-height: 48px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 15px; font-weight: 700; }
+.ed-srcbtn.primary { background: var(--amber); border-color: var(--amber); color: #1A1200; }
+.ed-srcbtn:disabled { background: #2A2D33; border-color: #2A2D33; color: var(--muted); }
+#ed-main { display: flex; flex-direction: column; gap: 12px; }
+#ed-main.hidden { display: none !important; }
+.ed-view { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 9; }
+.ed-view video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ed-stamp { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.6); font-family: monospace; font-size: 12px; }
+.ed-playbtn { position: absolute; right: 10px; bottom: 10px; width: 48px; height: 48px; border-radius: 50%; border: none; background: var(--amber); color: #1A1200; font-size: 18px; font-weight: 700; }
+.ed-joinrow { display: flex; align-items: center; gap: 8px; }
+.ed-partinfo { flex: 1; text-align: center; font-size: 12px; }
+.ed-mini { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+.ed-mini:disabled { opacity: .4; }
+.ed-card { display: flex; flex-direction: column; gap: 6px; }
+.ed-card input[type=range] { width: 100%; accent-color: var(--amber); height: 30px; margin: 0; }
+.ed-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ed-amber { color: var(--amber); font-size: 13px; font-family: monospace; }
+.ed-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.ed-btnrow { display: flex; gap: 8px; margin-top: 6px; } .ed-btnrow .ed-mini { flex: 1; }
+.ed-quality { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 6px; }
+.ed-q { min-height: 52px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 14px; font-weight: 700; }
+.ed-q span { font-size: 11px; font-weight: 400; color: var(--muted); }
+.ed-q.on { border-color: var(--amber); background: #2A2110; color: var(--amber); }
+.ed-gauge { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.ed-gauge div { height: 100%; width: 0; background: var(--green); transition: width .2s; }
+.ed-msg { font-size: 13px; color: var(--muted); }
+.ed-msg.over { color: #FF8A8C; }
+.ed-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ed-chips button { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; }
+.ed-chips button.on { background: var(--amber); border-color: var(--amber); color: #1A1200; font-weight: 700; }
+.ed-input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 14px; font-family: inherit; margin-top: 4px; resize: vertical; }
+.ed-progress { position: relative; height: 40px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.ed-progress div { position: absolute; inset: 0 auto 0 0; width: 0; background: #3A2E12; transition: width .3s; }
+.ed-progress span { position: relative; display: flex; height: 100%; align-items: center; justify-content: center; font-size: 13px; }
+.ed-sheet { position: absolute; inset: 0; background: rgba(0,0,0,.6); z-index: 20; display: flex; align-items: flex-end; }
+.ed-sheet-in { width: 100%; max-height: 75%; background: var(--card); border-radius: 16px 16px 0 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.ed-picker-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.ed-pick { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--surface); font-size: 14px; text-align: left; }
+.ed-pick span { color: var(--muted); font-size: 12px; }
+#screen-editor { position: relative; }

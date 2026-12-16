@@ -1,5 +1,13 @@
 package kr.dashcam.blackbox;
 
+import android.app.Activity;
+import android.database.Cursor;
+import android.media.MediaMetadataRetriever;
+import android.provider.OpenableColumns;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
+import java.io.FileInputStream;
+import java.io.InputStream;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
@@ -100,5 +108,98 @@ public class DevicePlugin extends Plugin {
             }
             call.resolve(ret);
         } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** 휴대폰 갤러리에서 영상 하나를 골라 앱 임시 폴더로 복사(편집기용) */
+    @PluginMethod
+    public void pickVideo(PluginCall call) {
+        Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+        i.setType("video/*");
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(call, Intent.createChooser(i, "신고할 영상 선택"), "onVideoPicked");
+    }
+
+    @ActivityCallback
+    private void onVideoPicked(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        Intent data = result.getData();
+        if (result.getResultCode() != Activity.RESULT_OK || data == null || data.getData() == null) { call.reject("cancel"); return; }
+        Uri u = data.getData();
+        new Thread(() -> {
+            try {
+                String name = "video.mp4";
+                try (Cursor c = getContext().getContentResolver().query(u, new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+                    if (c != null && c.moveToFirst()) name = c.getString(0);
+                } catch (Exception ignore) {}
+                File dir = new File(getContext().getCacheDir(), "edit");
+                dir.mkdirs();
+                File[] old = dir.listFiles();
+                if (old != null) for (File f : old) if (f.getName().startsWith("src_")) f.delete();
+                File out = new File(dir, "src_" + System.currentTimeMillis() + ".mp4");
+                try (InputStream in = getContext().getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(out)) {
+                    byte[] b = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                }
+                JSObject ret = new JSObject();
+                MediaMetadataRetriever mr = new MediaMetadataRetriever();
+                try {
+                    mr.setDataSource(out.getAbsolutePath());
+                    String d = mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    ret.put("durationMs", d != null ? Long.parseLong(d) : 0);
+                    ret.put("date", mr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE));
+                } finally { mr.release(); }
+                ret.put("path", "file://" + out.getAbsolutePath());
+                ret.put("name", name);
+                ret.put("size", out.length());
+                call.resolve(ret);
+            } catch (Exception e) { call.reject("불러오기 실패: " + e.getMessage()); }
+        }).start();
+    }
+
+    /** 만든 신고용 영상을 갤러리의 '블랙박스' 앨범(Movies/블랙박스)에 저장 */
+    @PluginMethod
+    public void saveVideo(PluginCall call) {
+        String p = call.getString("path");
+        String name = call.getString("name", "blackbox_" + System.currentTimeMillis() + ".mp4");
+        if (p == null) { call.reject("path 필요"); return; }
+        if (p.startsWith("file://")) p = Uri.parse(p).getPath();
+        final File src = new File(p);
+        new Thread(() -> {
+            try {
+                JSObject ret = new JSObject();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentResolver r = getContext().getContentResolver();
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Video.Media.DISPLAY_NAME, name);
+                    v.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+                    v.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/블랙박스");
+                    v.put(MediaStore.Video.Media.IS_PENDING, 1);
+                    Uri u = r.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, v);
+                    if (u == null) { call.reject("갤러리에 파일을 만들 수 없어요"); return; }
+                    try (InputStream in = new FileInputStream(src); OutputStream o = r.openOutputStream(u)) {
+                        byte[] b = new byte[1 << 16];
+                        int n;
+                        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                    }
+                    v.clear();
+                    v.put(MediaStore.Video.Media.IS_PENDING, 0);
+                    r.update(u, v, null, null);
+                    ret.put("uri", u.toString());
+                } else {
+                    File dir = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_MOVIES), "블랙박스");
+                    dir.mkdirs();
+                    File f = new File(dir, name);
+                    try (InputStream in = new FileInputStream(src); OutputStream o = new FileOutputStream(f)) {
+                        byte[] b = new byte[1 << 16];
+                        int n;
+                        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                    }
+                    MediaScannerConnection.scanFile(getContext(), new String[] { f.getAbsolutePath() }, new String[] { "video/mp4" }, null);
+                    ret.put("uri", Uri.fromFile(f).toString());
+                }
+                call.resolve(ret);
+            } catch (Exception e) { call.reject("저장 실패: " + e.getMessage()); }
+        }).start();
     }
 }
