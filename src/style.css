@@ -196,3 +196,8 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .ed-deadline { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: #12261C; color: #7FE3B0; }
 .ed-deadline.late { background: #2A2110; color: #FFC85C; }
 .ed-deadline.over { background: #2A1516; color: #FF8A8C; }
+
+/* 네이티브 카메라: 미리보기가 웹 화면 뒤에 깔리므로 주행 화면의 영상 칸을 투명하게 */
+body.native-cam, body.native-cam #app, body.native-cam #screen-drive, body.native-cam .stage { background: transparent; }
+body.native-cam { background: transparent; }
+html:has(body.native-cam) { background: transparent; }

@@ -1,5 +1,6 @@
 // 녹화 파일 저장소: 앱 전용 폴더(Directory.Data)/rec/*.mp4 + index.json
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+const Rec = registerPlugin('Rec');
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { settings } from './settings.js';
 import { toStandardMp4, absUri } from './media.js';
@@ -21,7 +22,45 @@ export async function initStore() {
     clips = JSON.parse(r.data);
   } catch { clips = []; }
   emit();
-  if (Capacitor.isNativePlatform()) { await dropEmpty(); recoverOrphans(); }
+  if (Capacitor.isNativePlatform()) {
+    await dropEmpty();
+    await syncNative();
+    recoverOrphans();
+    Rec.addListener('clip', (m) => addClip(m));
+    Rec.addListener('deleted', (e) => { const ids = new Set(e.ids || []); if (ids.size) { clips = clips.filter((c) => !ids.has(c.id)); saveIndex(); } });
+    Rec.addListener('locked', (e) => { const ids = new Set(e.ids || []); let ch = false; clips = clips.map((c) => (ids.has(c.id) && !c.locked ? ((ch = true), { ...c, locked: true, tag: c.tag === '주행' ? '충격 감지' : c.tag }) : c)); if (ch) saveIndex(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNative(); });
+  }
+}
+
+function addClip(m) {
+  if (!m || !m.id || clips.some((c) => c.id === m.id)) return;
+  clips = [{ ...m, name: m.name || `rec/${m.id}.mp4` }, ...clips];
+  saveIndex();
+}
+
+/** 네이티브 엔진이 화면 꺼진 동안 저장한 영상(메타 파일 .json)을 목록에 반영 */
+async function syncNative() {
+  let files = [];
+  try { files = (await Filesystem.readdir({ path: 'rec', directory: DIR })).files.map((f) => f.name); } catch { return; }
+  const names = new Set(files);
+  let changed = false;
+  // 파일이 없어진 기록 정리(보관 한도 정리 등)
+  const keep = clips.filter((c) => names.has(c.name.replace('rec/', '')));
+  if (keep.length !== clips.length) { clips = keep; changed = true; }
+  for (const f of files.filter((n) => n.endsWith('.json') && n !== 'index.json')) {
+    const id = f.replace('.json', '');
+    if (!names.has(id + '.mp4')) continue;
+    try {
+      const m = JSON.parse((await Filesystem.readFile({ path: `rec/${f}`, directory: DIR, encoding: 'utf8' })).data);
+      const i = clips.findIndex((c) => c.id === id);
+      if (i < 0) { clips = [{ ...m, name: `rec/${id}.mp4` }, ...clips]; changed = true; }
+      else if (m.locked && !clips[i].locked) { clips[i] = { ...clips[i], locked: true, tag: m.tag || clips[i].tag }; changed = true; }
+    } catch {}
+  }
+  // 예전 영상에도 메타 파일을 만들어 두어 네이티브 보관 한도 정리가 잠금을 지키게
+  for (const c of clips) if (!names.has(c.id + '.json')) Rec.writeMeta({ id: c.id, meta: c }).catch(() => {});
+  if (changed) { clips.sort((a, b) => b.start - a.start); await saveIndex(); }
 }
 
 /** 예전 버전(0.3.4 이하)에서 내용 없이 저장된 빈 영상 기록을 정리 */
@@ -123,6 +162,8 @@ export function createWriter(meta) {
 
 export async function setLocked(id, locked) {
   clips = clips.map((c) => (c.id === id ? { ...c, locked } : c));
+  const c = clips.find((x) => x.id === id);
+  if (c && Capacitor.isNativePlatform()) Rec.writeMeta({ id, meta: c }).catch(() => {});
   await saveIndex();
 }
 
@@ -130,6 +171,7 @@ export async function deleteClip(id) {
   const c = clips.find((x) => x.id === id);
   if (!c) return;
   try { await Filesystem.deleteFile({ path: c.name, directory: DIR }); } catch {}
+  try { await Filesystem.deleteFile({ path: `rec/${id}.json`, directory: DIR }); } catch {}
   clips = clips.filter((x) => x.id !== id);
   await saveIndex();
 }
@@ -137,6 +179,7 @@ export async function deleteClip(id) {
 /** 보관 한도를 넘으면 잠금 안 된 가장 오래된 영상부터 삭제(FIFO) */
 export async function enforceLimit() {
   if (!settings.get('fifo')) return;
+  if (Capacitor.isNativePlatform()) { await Rec.enforceLimit({ limitMB: settings.get('limitMB'), fifo: true }).catch(() => {}); return; }
   const limit = settings.get('limitMB') * 1048576;
   let total = clips.reduce((s, c) => s + c.size, 0);
   const oldestFirst = [...clips].filter((c) => !c.locked).sort((a, b) => a.start - b.start);

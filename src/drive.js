@@ -8,6 +8,11 @@ import { toast } from './ui.js';
 import { pinch } from './pinch.js';
 
 const Geocoder = registerPlugin('Geocoder');
+const Rec = registerPlugin('Rec');
+// 설치된 앱에서는 휴대폰 카메라 엔진(네이티브)으로 녹화한다. 화면을 꺼도 녹화되고 표준 mp4로 바로 저장된다
+const NATIVE = Capacitor.isNativePlatform();
+let nat = {};             // 네이티브 엔진 상태(1초마다 갱신)
+let nativeReady = false;  // 카메라 권한을 받은 뒤에만 미리보기를 연다
 const Device = registerPlugin('Device');
 const applyOrientation = () => { if (Capacitor.isNativePlatform()) Device.setOrientation({ mode: { '자동': 'auto', '가로': 'landscape', '세로': 'portrait' }[settings.get('orient')] || 'auto' }).catch(() => {}); };
 const $ = (id) => document.getElementById(id);
@@ -91,6 +96,16 @@ async function findLenses() {
 }
 
 export async function startCamera() {
+  if (NATIVE) {
+    const p = await Rec.ensurePermissions().catch(() => ({}));
+    if (!p.camera) { $('cam-msg').textContent = '카메라 권한을 허용해 주세요'; throw new Error('카메라 권한 없음'); }
+    await pushOptions();
+    $('cam-msg').classList.add('hidden');
+    nativeReady = true;
+    updatePreview();
+    applyMic();
+    return;
+  }
   try {
     await ensureMic();
     const next = await openVideo(lensOptions[lensIdx]);
@@ -110,6 +125,14 @@ export async function startCamera() {
 }
 
 async function nextLens() {
+  if (NATIVE) { // 광각(최소 배율) ↔ 1배
+    const wide = nat.zoomMin && nat.zoomMin < 1 ? nat.zoomMin : null;
+    if (!wide) { toast('이 휴대폰에서는 광각 렌즈를 찾지 못했어요'); return; }
+    const to = (nat.zoom ?? 1) > wide + 0.05 ? wide : 1;
+    setZoom(to);
+    toast(to < 1 ? `광각 ${to.toFixed(1)}배로 바꿨어요` : '기본 렌즈로 바꿨어요');
+    return;
+  }
   if (lensOptions.length < 2) { toast('이 휴대폰에서는 다른 렌즈를 찾지 못했어요'); return; }
   lensIdx = (lensIdx + 1) % lensOptions.length;
   settings.set('lens', lensOptions[lensIdx].label);
@@ -127,6 +150,12 @@ function fitCanvas() {
 
 async function applyMic() {
   const on = settings.get('mic');
+  if (NATIVE) {
+    Rec.setOptions({ mic: on }).catch(() => {});
+    $('mic-badge').textContent = on ? '음성 ON' : '음성 OFF';
+    $('btn-mic').classList.toggle('off', !on);
+    return;
+  }
   const had = !!micStream;
   await ensureMic();
   if (recording && seg && had !== !!micStream) rollSegment(); // 소리 있음/없음이 바뀌면 새 구간으로
@@ -158,6 +187,18 @@ function showZoom(big = true) {
   clearTimeout(badgeTimer); badgeTimer = setTimeout(() => b.classList.add('hidden'), 900);
 }
 function setZoom(z) {
+  if (NATIVE) {
+    zr = { min: nat.zoomMin || 1, max: nat.zoomMax || 8, hw: true };
+    zoom = Math.min(zr.max, Math.max(zr.min, z));
+    if (Math.abs(zoom - 1) < 0.05) zoom = 1;
+    showZoom();
+    if (!zoomBusy) {
+      zoomBusy = true;
+      const go = () => { const w = zoom; Rec.setZoom({ ratio: w }).then((r) => { nat.zoom = r.zoom; }).catch(() => {}).finally(() => { if (Math.abs(w - zoom) > 0.01) go(); else zoomBusy = false; }); };
+      go();
+    }
+    return;
+  }
   zoom = Math.min(zr.max, Math.max(zr.min, z));
   if (Math.abs(zoom - 1) < 0.05) zoom = 1;
   showZoom();
@@ -213,7 +254,8 @@ function draw(t) {
 // 휴대폰 열 상태(0 정상 ~ 6 위험)를 30초마다 확인. 심하면 화질을 낮추고, 식으면 되돌린다
 let hot = false, coolSince = 0;
 async function checkHeat() {
-  if (!Capacitor.isNativePlatform() || !recording) return;
+  if (NATIVE || !recording) return; // 네이티브 엔진은 스스로 과열을 확인한다
+  if (!Capacitor.isNativePlatform()) return;
   let st = 0;
   try { st = (await Device.thermal()).status || 0; } catch { return; }
   if (!hot && st >= 3) {
@@ -281,6 +323,17 @@ function rollSegment() {
 
 export async function startRecording() {
   if (recording) return;
+  if (NATIVE) {
+    await pushOptions();
+    const st = await Rec.start(nativeOpts());
+    nat = { ...nat, ...st };
+    recording = true;
+    autoStarted = false;
+    if (settings.get('wake')) KeepAwake.keepAwake().catch(() => {});
+    idleSince = Date.now();
+    updateRecUI();
+    return;
+  }
   if (!camStream) await startCamera();
   if (!window.MediaRecorder) { toast('이 기기에서는 녹화를 지원하지 않아요'); return; }
   recording = true;
@@ -294,6 +347,13 @@ export async function startRecording() {
 
 export async function stopRecording() {
   if (!recording) return;
+  if (NATIVE) {
+    recording = false;
+    nat = { ...nat, ...(await Rec.stop().catch(() => ({}))) };
+    KeepAwake.allowSleep().catch(() => {});
+    updateRecUI();
+    return;
+  }
   recording = false;
   clearInterval(segTimer);
   seg?.rec.state !== 'inactive' && seg.rec.stop();
@@ -318,8 +378,9 @@ function updateRecUI() {
   const b = $('rec-badge');
   const len = settings.get('seg');
   $('btn-rec').classList.toggle('on', recording);
-  if (recording && seg) {
-    const el = Math.min(len, Math.floor((Date.now() - seg.startedAt) / 1000));
+  const segStartedAt = NATIVE ? nat.segStart : seg?.startedAt;
+  if (recording && segStartedAt) {
+    const el = Math.max(0, Math.min(len, Math.floor((Date.now() - segStartedAt) / 1000)));
     b.innerHTML = `<span class="dot"></span>REC ${mmss(el)} / ${mmss(len)}`;
     $('seg-fill').style.width = `${(el / len) * 100}%`;
   } else {
@@ -332,12 +393,21 @@ function updateRecUI() {
 
 /* ---------- 잠금(충격/수동) ---------- */
 async function protect(kind) {
+  if (NATIVE) {
+    if (!recording) { toast('녹화 중일 때만 보호할 수 있어요'); return; }
+    await Rec.protect({ kind });
+    showLockBanner(kind);
+    return;
+  }
   if (!recording || !seg) { toast('녹화 중일 때만 보호할 수 있어요'); return; }
   seg.lockRequested = true;
   seg.tag = kind === 'shock' ? '충격 감지' : '수동 보호';
   // 직전 구간도 함께 잠금(사고가 구간 경계에 걸리는 경우 대비)
   const prev = getClips().find((c) => c.id === prevClipId);
   if (prev && Date.now() - prev.start < (settings.get('seg') + 5) * 1000 * 2) await setLocked(prev.id, true);
+  showLockBanner(kind);
+}
+function showLockBanner(kind) {
   const banner = $('lock-banner');
   $('lock-text').textContent = (kind === 'shock' ? '충격 감지' : '수동 보호') + ' · 직전 구간과 현재 구간을 잠갔어요';
   banner.classList.remove('hidden');
@@ -347,6 +417,7 @@ async function protect(kind) {
 }
 
 function onMotion(e) {
+  if (NATIVE) return; // 네이티브 엔진이 충격을 감지한다
   const a = e.acceleration;
   let g;
   if (a && a.x != null) g = Math.hypot(a.x, a.y, a.z) / 9.81;
@@ -362,6 +433,7 @@ function onMotion(e) {
 /* ---------- GPS · 주소 ---------- */
 async function startGps() {
   if (!settings.get('gps')) return;
+  if (NATIVE) return; // 네이티브 엔진이 위치를 받는다(상태는 pollNative에서 표시)
   try {
     if (Capacitor.isNativePlatform()) {
       const p = await Geolocation.checkPermissions();
@@ -403,9 +475,64 @@ async function maybeGeocode(lat, lon) {
 }
 function showAddr() { const el = $('st-addr'); el.textContent = gps.addr || '주소 -'; el.className = 'schip neutral'; }
 
+/* ---------- 네이티브 엔진 연결 ---------- */
+const nativeOpts = () => ({
+  seg: settings.get('seg'), quality: settings.get('quality'), mic: settings.get('mic'), gps: settings.get('gps'),
+  shockG: SENS_G[settings.get('sens')], limitMB: settings.get('limitMB'), fifo: settings.get('fifo'),
+});
+async function pushOptions() { try { nat = { ...nat, ...(await Rec.setOptions(nativeOpts())) }; } catch {} }
+
+/** 미리보기(네이티브 화면)를 영상 칸 위치에 맞추고, 주행 화면이 보일 때만 켠다 */
+function updatePreview() {
+  if (!NATIVE || !nativeReady) return;
+  const stage = canvas.parentElement;
+  const r = stage.getBoundingClientRect();
+  const visible = $('screen-drive').classList.contains('active') && document.visibilityState === 'visible'
+    && $('oled').classList.contains('hidden') && $('player').classList.contains('hidden') && r.width > 0;
+  Rec.preview({ x: r.left, y: r.top, w: r.width, h: r.height, visible }).then((st) => { nat = { ...nat, ...st }; }).catch(() => {});
+}
+
+async function pollNative() {
+  if (!NATIVE) return;
+  let st;
+  try { st = await Rec.status(); } catch { return; }
+  nat = { ...nat, ...st };
+  if (recording !== !!st.recording) { // 알림에서 정지했거나 다른 곳에서 바뀜
+    recording = !!st.recording;
+    if (!recording) KeepAwake.allowSleep().catch(() => {});
+  }
+  $('chip-g').textContent = `G ${(st.g || 0).toFixed(2)}`;
+  gps.kmh = st.kmh >= 0 ? st.kmh : null; gps.ok = !!st.gpsOk;
+  if (st.addr) { gps.addr = st.addr; showAddr(); }
+  if (settings.get('gps')) setGpsChip(gps.ok);
+  $('st-heat').classList.toggle('hidden', !st.hot);
+  if (st.zoom && !zoomBusy) { zoom = st.zoom; zr = { min: st.zoomMin || 1, max: st.zoomMax || 8, hw: true }; showZoom(false); }
+  $('btn-lens').classList.toggle('hidden', !(st.zoomMin && st.zoomMin < 1));
+  updateRecUI();
+  if (recording && settings.get('oledAuto') && Date.now() - idleSince > 5 * 60_000 && $('oled').classList.contains('hidden')) {
+    window.dispatchEvent(new CustomEvent('oled-open'));
+  }
+}
+
+function initNative() {
+  setInterval(pollNative, 1000);
+  Rec.addListener('locked', () => showLockBanner('shock'));
+  Rec.addListener('heat', (e) => toast(e.hot ? '휴대폰이 뜨거워서 화질을 낮췄어요. 식으면 다시 올려요' : '휴대폰 온도가 내려가서 화질을 되돌렸어요'));
+  Rec.addListener('error', (e) => toast(e.message || '카메라 오류'));
+  const again = () => requestAnimationFrame(updatePreview);
+  window.addEventListener('resize', again);
+  window.addEventListener('orientationchange', () => setTimeout(updatePreview, 300));
+  document.addEventListener('visibilitychange', again);
+  new ResizeObserver(again).observe(canvas.parentElement);
+  const mo = new MutationObserver(again);
+  [$('screen-drive'), $('oled'), $('player')].forEach((el) => mo.observe(el, { attributes: true, attributeFilter: ['class'] }));
+  canvas.classList.add('hidden');
+  document.body.classList.add('native-cam');
+}
+
 /* ---------- 연결 ---------- */
 export function initDrive() {
-  requestAnimationFrame(draw);
+  if (NATIVE) initNative(); else requestAnimationFrame(draw);
   $('btn-rec').onclick = () => (recording ? stopRecording() : startRecording()).catch((e) => toast('녹화 오류: ' + e.message));
   $('btn-mic').onclick = () => { settings.set('mic', !settings.get('mic')); };
   $('btn-lock').onclick = () => protect('manual');
@@ -420,7 +547,8 @@ export function initDrive() {
   document.addEventListener('pointerdown', () => (idleSince = Date.now()), true);
   settings.onChange((k) => {
     if (k === 'mic') applyMic();
-    if (k === 'quality' && !recording) startCamera().catch(() => {});
+    if (NATIVE && ['seg', 'quality', 'gps', 'sens', 'limitMB', 'fifo'].includes(k)) pushOptions();
+    if (k === 'quality' && !recording && !NATIVE) startCamera().catch(() => {});
     if (k === 'orient') applyOrientation();
     if (k === 'gps' && settings.get('gps')) startGps();
     updateRecUI();
