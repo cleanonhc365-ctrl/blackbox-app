@@ -1,11 +1,8 @@
 // 녹화 보관함: 목록, 재생, 잠금, 공유, 삭제
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
-import { onClips, setLocked, deleteClip, usage, playableSrc, clipUri } from './store.js';
-import { registerPlugin } from '@capacitor/core';
-const Device = registerPlugin('Device');
-let playing = null;
-const openExternal = async (c) => { if (!Capacitor.isNativePlatform()) return; await Device.openVideo({ path: await clipUri(c) }); };
+import { onClips, setLocked, deleteClip, usage } from './store.js';
+import { openPlayer, initPlayer } from './player.js';
 import { settings } from './settings.js';
 import { toast, esc } from './ui.js';
 import { prepareShareFile } from './media.js';
@@ -115,18 +112,7 @@ async function onAction(e) {
       const uri = await prepareShareFile(c);
       await Share.share({ title: '블랙박스 영상', files: [uri] });
     }
-    if (act === 'play') {
-      const v = $('player-video');
-      playing = c;
-      $('player-msg').classList.add('hidden');
-      v.onerror = () => { // 앱 안 재생이 안 되면 휴대폰 플레이어로
-        $('player-msg').classList.remove('hidden');
-        openExternal(c).catch((err) => { $('player-msg').textContent = '재생할 수 없어요: ' + err.message; });
-      };
-      v.src = await playableSrc(c);
-      $('player').classList.remove('hidden');
-      v.play().catch(() => {});
-    }
+    if (act === 'play') await openPlayer(c);
   } catch (err) { if (!String(err?.message).includes('cancel')) toast('오류: ' + err.message); }
 }
 
@@ -147,6 +133,5 @@ export function initLibrary() {
     [...$('filters').children].forEach((x) => x.classList.toggle('on', x === b));
     render();
   });
-  $('player-ext').onclick = () => playing && openExternal(playing).catch((err) => toast('열 수 없어요: ' + err.message));
-  $('player-close').onclick = () => { const v = $('player-video'); v.pause(); v.removeAttribute('src'); v.load(); $('player').classList.add('hidden'); };
+  initPlayer();
 }

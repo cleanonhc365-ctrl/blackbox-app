@@ -5,6 +5,7 @@ import { KeepAwake } from '@capacitor-community/keep-awake';
 import { settings, QUALITY, SENS_G } from './settings.js';
 import { createWriter, setLocked, getClips, usage, onClips } from './store.js';
 import { toast } from './ui.js';
+import { pinch } from './pinch.js';
 
 const Geocoder = registerPlugin('Geocoder');
 const Device = registerPlugin('Device');
@@ -104,6 +105,7 @@ export async function startCamera() {
   fitCanvas();
   $('cam-msg').classList.add('hidden');
   applyMic();
+  initZoomRange();
   if (!lensOptions.length) { await findLenses(); if (lensIdx > 0) return startCamera(); }
 }
 
@@ -132,6 +134,45 @@ async function applyMic() {
   $('btn-mic').classList.toggle('off', !on);
 }
 
+/* ---------- 확대·축소(두 손가락) ---------- */
+// 카메라가 광학/하드웨어 줌을 지원하면 그걸 쓰고(화질 좋음), 아니면 화면을 잘라 키운다(디지털 줌)
+let zoom = 1;
+let zr = { min: 1, max: 4, hw: false };
+let zoomWant = null, zoomBusy = false, badgeTimer = null;
+function initZoomRange() {
+  const tr = camStream?.getVideoTracks()[0];
+  const caps = tr?.getCapabilities?.();
+  if (caps?.zoom && caps.zoom.max > caps.zoom.min) {
+    zr = { min: caps.zoom.min, max: Math.min(caps.zoom.max, 10), hw: true };
+    zoom = tr.getSettings().zoom || 1;
+  } else { zr = { min: 1, max: 4, hw: false }; zoom = 1; }
+  showZoom(false);
+}
+const fmtZoom = (z) => (z < 1 ? z.toFixed(1) : z >= 10 ? Math.round(z) : z.toFixed(1)) + '배';
+function showZoom(big = true) {
+  const b = $('zoom-badge'), h = $('zoom-hint');
+  b.textContent = h.textContent = fmtZoom(zoom);
+  h.classList.toggle('hidden', Math.abs(zoom - 1) < 0.05);
+  if (!big) return;
+  b.classList.remove('hidden');
+  clearTimeout(badgeTimer); badgeTimer = setTimeout(() => b.classList.add('hidden'), 900);
+}
+function setZoom(z) {
+  zoom = Math.min(zr.max, Math.max(zr.min, z));
+  if (Math.abs(zoom - 1) < 0.05) zoom = 1;
+  showZoom();
+  if (!zr.hw) return;
+  zoomWant = zoom;
+  if (zoomBusy) return;
+  const tr = camStream?.getVideoTracks()[0];
+  if (!tr) return;
+  zoomBusy = true;
+  (async () => {
+    while (zoomWant != null) { const w = zoomWant; zoomWant = null; try { await tr.applyConstraints({ advanced: [{ zoom: w }] }); } catch {} }
+    zoomBusy = false;
+  })();
+}
+
 /* ---------- 화면 합성 ---------- */
 let lastDraw = 0;
 function draw(t) {
@@ -141,7 +182,10 @@ function draw(t) {
   if (video.readyState < 2) return;
   fitCanvas();
   const W = canvas.width, H = canvas.height;
-  ctx.drawImage(video, 0, 0, W, H);
+  if (!zr.hw && zoom > 1) {
+    const sw = W / zoom, sh = H / zoom;
+    ctx.drawImage(video, (W - sw) / 2, (H - sh) / 2, sw, sh, 0, 0, W, H);
+  } else ctx.drawImage(video, 0, 0, W, H);
   const s = H / 720;
   const line1 = stamp(new Date());
   const parts = [];
@@ -320,6 +364,10 @@ export function initDrive() {
   $('btn-mic').onclick = () => { settings.set('mic', !settings.get('mic')); };
   $('btn-lock').onclick = () => protect('manual');
   $('btn-lens').onclick = () => nextLens();
+  pinch(canvas.parentElement, {
+    onPinch: (f) => setZoom(zoom * f),
+    onDoubleTap: () => setZoom(1),
+  });
   applyOrientation();
   $('chip-g').onclick = () => recording && protect('shock');
   window.addEventListener('devicemotion', onMotion);

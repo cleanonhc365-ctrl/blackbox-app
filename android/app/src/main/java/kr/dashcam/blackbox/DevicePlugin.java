@@ -1,6 +1,15 @@
 package kr.dashcam.blackbox;
 
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
+import android.media.MediaScannerConnection;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import com.getcapacitor.JSObject;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.core.content.FileProvider;
@@ -55,6 +64,41 @@ public class DevicePlugin extends Plugin {
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             getActivity().startActivity(Intent.createChooser(i, "영상 재생").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             call.resolve();
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** 확대 장면 사진(JPEG, base64)을 갤러리의 '블랙박스' 앨범(Pictures/블랙박스)에 저장 */
+    @PluginMethod
+    public void saveImage(PluginCall call) {
+        try {
+            String data = call.getString("data");
+            String name = call.getString("name", "blackbox_" + System.currentTimeMillis() + ".jpg");
+            if (data == null) { call.reject("data 필요"); return; }
+            byte[] bytes = Base64.decode(data, Base64.DEFAULT);
+            JSObject ret = new JSObject();
+            if (Build.VERSION.SDK_INT >= 29) {
+                ContentResolver r = getContext().getContentResolver();
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
+                v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/블랙박스");
+                v.put(MediaStore.Images.Media.IS_PENDING, 1);
+                Uri u = r.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (u == null) { call.reject("갤러리에 파일을 만들 수 없어요"); return; }
+                try (OutputStream o = r.openOutputStream(u)) { o.write(bytes); }
+                v.clear();
+                v.put(MediaStore.Images.Media.IS_PENDING, 0);
+                r.update(u, v, null, null);
+                ret.put("uri", u.toString());
+            } else {
+                File dir = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_PICTURES), "블랙박스");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(bytes); }
+                MediaScannerConnection.scanFile(getContext(), new String[] { f.getAbsolutePath() }, new String[] { "image/jpeg" }, null);
+                ret.put("uri", Uri.fromFile(f).toString());
+            }
+            call.resolve(ret);
         } catch (Exception e) { call.reject(e.getMessage()); }
     }
 }

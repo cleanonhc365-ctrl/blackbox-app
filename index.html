@@ -27,6 +27,8 @@
         </div>
         <div class="lock-banner hidden" id="lock-banner"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="lock-text"></span></div>
         <div class="seg-bar"><div id="seg-fill"></div></div>
+        <div class="zoom-badge hidden" id="zoom-badge">1.0배</div>
+        <div class="zoom-hint hidden" id="zoom-hint">1.0배</div>
         <div class="cam-msg" id="cam-msg">카메라를 준비하고 있어요…</div>
       </div>
       <div class="status-chips">
@@ -102,10 +104,27 @@
 
     <!-- 영상 재생 -->
     <div id="player" class="player hidden">
-      <video id="player-video" controls playsinline></video>
-      <button id="player-close" class="pill">닫기</button>
-      <div class="player-msg hidden" id="player-msg">앱 안에서 재생할 수 없어 휴대폰 동영상 플레이어로 여는 중이에요…</div>
-      <button id="player-ext" class="pill ext">휴대폰 플레이어로 열기</button>
+      <div class="pv-top">
+        <span class="pv-title" id="pv-title"></span>
+        <button id="player-close" class="pv-btn">닫기</button>
+      </div>
+      <div class="pv-box" id="pv-box">
+        <video id="player-video" playsinline></video>
+        <div class="pv-zoom hidden" id="pv-zoom">1.0배</div>
+        <div class="player-msg hidden" id="player-msg">앱 안에서 재생할 수 없어 휴대폰 동영상 플레이어로 여는 중이에요…</div>
+      </div>
+      <div class="pv-bar">
+        <button id="pv-play" class="pv-play" aria-label="재생/일시정지">❚❚</button>
+        <span class="pv-time" id="pv-time">00:00</span>
+        <input type="range" id="pv-seek" class="pv-seek" min="0" max="1000" value="0" />
+        <span class="pv-time" id="pv-dur">00:00</span>
+      </div>
+      <div class="pv-actions">
+        <button id="pv-shot" class="pv-btn primary">장면 사진 저장</button>
+        <button id="pv-reset" class="pv-btn">원래 크기</button>
+        <button id="player-ext" class="pv-btn">휴대폰 플레이어</button>
+      </div>
+      <div class="pv-hint">두 손가락으로 확대 · 한 손가락으로 이동 · 두 번 탭하면 2.5배/원래대로</div>
     </div>
     <div id="toast" class="toast hidden"></div>
   </div>
