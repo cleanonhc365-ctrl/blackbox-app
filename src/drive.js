@@ -209,11 +209,55 @@ function draw(t) {
   if (line2) { ctx.font = `${Math.round(20 * s)}px sans-serif`; ctx.fillText(line2, x + 12 * s, y + 62 * s); }
 }
 
+/* ---------- 과열 보호 ---------- */
+// 휴대폰 열 상태(0 정상 ~ 6 위험)를 30초마다 확인. 심하면 화질을 낮추고, 식으면 되돌린다
+let hot = false, coolSince = 0;
+async function checkHeat() {
+  if (!Capacitor.isNativePlatform() || !recording) return;
+  let st = 0;
+  try { st = (await Device.thermal()).status || 0; } catch { return; }
+  if (!hot && st >= 3) {
+    hot = true; coolSince = 0;
+    toast('휴대폰이 뜨거워서 화질을 낮췄어요. 식으면 다시 올려요');
+    camStream?.getVideoTracks()[0]?.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } }).catch(() => {});
+    rollSegment();
+  } else if (hot) {
+    if (st <= 1) { coolSince ||= Date.now(); } else coolSince = 0;
+    if (coolSince && Date.now() - coolSince > 3 * 60_000) {
+      hot = false;
+      toast('휴대폰 온도가 내려가서 화질을 되돌렸어요');
+      const q = QUALITY[settings.get('quality')];
+      camStream?.getVideoTracks()[0]?.applyConstraints({ width: { ideal: q.w }, height: { ideal: q.h }, frameRate: { ideal: 30 } }).catch(() => {});
+      rollSegment();
+    }
+  }
+  $('st-heat')?.classList.toggle('hidden', !hot);
+}
+
+/* ---------- 충전 연결 시 자동 녹화 ---------- */
+let battery = null, autoStarted = false, unplugTimer = null;
+async function initCharging() {
+  try { battery = await navigator.getBattery?.(); } catch {}
+  if (!battery) return;
+  const onChange = () => {
+    if (!settings.get('autoCharge')) return;
+    if (battery.charging) {
+      clearTimeout(unplugTimer); unplugTimer = null;
+      if (!recording) startRecording().then(() => { autoStarted = true; toast('충전이 연결되어 녹화를 시작했어요'); }).catch(() => {});
+    } else if (recording && autoStarted && !unplugTimer) {
+      toast('충전이 끊겼어요. 1분 뒤 녹화를 멈춰요');
+      unplugTimer = setTimeout(() => { unplugTimer = null; if (battery.charging) return; stopRecording(); autoStarted = false; toast('충전이 끊겨서 녹화를 멈췄어요'); }, 60_000);
+    }
+  };
+  battery.addEventListener('chargingchange', onChange);
+  onChange(); // 앱을 켤 때 이미 충전 중이면 바로 시작
+}
+
 /* ---------- 분할 녹화 ---------- */
 function newSegment() {
   if (!canvasTrack || canvasTrack.readyState === 'ended') canvasTrack = canvas.captureStream(30).getVideoTracks()[0];
   const outStream = new MediaStream([canvasTrack, ...(micStream ? micStream.getAudioTracks() : [])]);
-  const q = QUALITY[settings.get('quality')];
+  const q = hot ? QUALITY['절약'] : QUALITY[settings.get('quality')];
   const start = Date.now();
   const meta = { id: String(start), start, mime: MIME, tag: '주행', locked: false };
   const writer = createWriter(meta);
@@ -242,6 +286,7 @@ export async function startRecording() {
   recording = true;
   seg = newSegment();
   segTimer = setInterval(tick, 1000);
+  autoStarted = false;
   if (settings.get('wake')) KeepAwake.keepAwake().catch(() => {});
   idleSince = Date.now();
   updateRecUI();
@@ -262,6 +307,7 @@ function tick() {
   const len = settings.get('seg');
   const el = Math.floor((Date.now() - seg.startedAt) / 1000);
   if (el >= len) rollSegment();
+  if (el % 30 === 15) checkHeat();
   updateRecUI();
   if (settings.get('oledAuto') && Date.now() - idleSince > 5 * 60_000 && document.getElementById('oled').classList.contains('hidden')) {
     window.dispatchEvent(new CustomEvent('oled-open'));
@@ -385,7 +431,7 @@ export function initDrive() {
     $('chip-storage').textContent = `저장 ${used >= 1024 ? (used / 1024).toFixed(1) + 'GB' : (used < 10 ? used.toFixed(1) : Math.round(used)) + 'MB'} / ${settings.get('limitMB') >= 1024 ? settings.get('limitMB') / 1024 + 'GB' : settings.get('limitMB') + 'MB'}`;
   });
   updateRecUI();
-  startCamera().then(() => startGps()).catch(() => {});
+  startCamera().then(() => { startGps(); initCharging(); }).catch(() => {});
 }
 
 export const isRecording = () => recording;

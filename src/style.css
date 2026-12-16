@@ -69,6 +69,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .clip-actions button.del { color: var(--muted); font-weight: 400; }
 .dtag { padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #12261C; color: #7FE3B0; white-space: nowrap; }
 .dtag.late { background: #2A2110; color: #FFC85C; }
+.dtag.over { background: #1E2126; color: var(--muted); }
 .lockbtn { width: 44px; height: 44px; border-radius: 10px; border: none; background: var(--line2); color: var(--muted); display: flex; align-items: center; justify-content: center; flex: none; }
 .lockbtn.on { background: var(--blue); color: #06142B; }
 .empty { text-align: center; color: var(--muted); padding: 40px 0; font-size: 14px; }
@@ -191,3 +192,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .ed-pick { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--surface); font-size: 14px; text-align: left; }
 .ed-pick span { color: var(--muted); font-size: 12px; }
 #screen-editor { position: relative; }
+
+.ed-deadline { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: #12261C; color: #7FE3B0; }
+.ed-deadline.late { background: #2A2110; color: #FFC85C; }
+.ed-deadline.over { background: #2A1516; color: #FF8A8C; }

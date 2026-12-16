@@ -40,7 +40,9 @@ function render() {
   list.innerHTML = shown.map((c) => {
     const d = new Date(c.start);
     const days = Math.floor((today - startOfDay(c.start)) / 86400000);
-    const dl = days <= 0 ? '<span class="dtag">오늘 녹화</span>' : `<span class="dtag late">${days}일 지남</span>`;
+    // 신고 기한 안내(설정의 기한 기준, 기본 7일)
+    const left = (settings.get('deadline') || 7) - days;
+    const dl = left <= 0 ? '<span class="dtag over">신고 기한 지남</span>' : left <= 2 ? `<span class="dtag late">신고 ${left}일 남음</span>` : `<span class="dtag">신고 ${left}일 남음</span>`;
     const on = picked.has(c.id);
     const check = selecting ? `<button class="check ${on ? 'on' : ''}" data-act="pick" aria-label="선택">${on ? CHECK : ''}</button>` : '';
     return `<div class="clip ${c.locked ? 'locked' : ''} ${on ? 'picked' : ''}" data-id="${esc(c.id)}">${check}
@@ -120,7 +122,7 @@ async function onAction(e) {
 
 export function initLibrary() {
   onClips((list) => { clips = [...list].sort((a, b) => b.start - a.start); render(); });
-  settings.onChange((k) => k === 'limitMB' && render());
+  settings.onChange((k) => (k === 'limitMB' || k === 'deadline') && render());
   $('clip-list').addEventListener('click', onAction);
   $('btn-select').onclick = () => { selecting = !selecting; picked.clear(); render(); };
   $('sel-all').onclick = () => {

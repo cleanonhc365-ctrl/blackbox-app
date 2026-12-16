@@ -11,6 +11,8 @@ const DEFAULTS = {
   fifo: true,       // 한도 초과 시 자동 정리
   lens: '기본',     // 카메라 렌즈
   orient: '자동',   // 화면 방향: 자동 / 가로 / 세로
+  autoCharge: true, // 충전 연결 시 자동 녹화
+  deadline: 7,      // 신고 기한 안내(일)
 };
 const KEY = 'bb.settings.v1';
 let cur = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') };

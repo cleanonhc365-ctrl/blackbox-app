@@ -35,6 +35,7 @@
         <span class="schip" id="st-gps">GPS 찾는 중</span>
         <span class="schip" id="st-addr">주소 -</span>
         <span class="schip neutral" id="st-seg">분할 1분</span>
+          <span class="schip hidden" id="st-heat" style="background:#2A1516;color:#FF8A8C">과열 · 화질 낮춤</span>
       </div>
       <div class="controls">
         <button class="round" id="btn-mic" aria-label="실내 음성 녹음 켜기/끄기"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -83,6 +84,7 @@
             <div class="ed-stamp" id="ed-stamp"></div>
             <button id="ed-play" class="ed-playbtn" aria-label="미리보기">▶</button>
           </div>
+          <div id="ed-deadline" class="ed-deadline"></div>
           <div class="ed-joinrow">
             <button id="ed-prev" class="ed-mini">◀ 앞 구간 붙이기</button>
             <span id="ed-parts" class="muted ed-partinfo"></span>
@@ -120,10 +122,13 @@
           </div>
           <div id="ed-progress" class="ed-progress hidden"><div id="ed-progress-fill"></div><span id="ed-progress-text">만드는 중…</span></div>
           <div class="ed-final">
-            <button id="ed-save" class="ed-srcbtn">기기에 저장</button>
-            <button id="ed-share" class="ed-srcbtn primary">안전신문고로 공유</button>
+            <button id="ed-share" class="ed-srcbtn primary">안전신문고로 신고</button>
           </div>
-          <p class="muted small" style="text-align:center">공유를 누르면 안전신문고 앱을 고를 수 있어요. 앱이 안 보이면 '기기에 저장' 후 안전신문고에서 갤러리로 첨부하세요.</p>
+          <div class="ed-final">
+            <button id="ed-save" class="ed-srcbtn">기기에 저장</button>
+            <button id="ed-other" class="ed-srcbtn">다른 앱으로 공유</button>
+          </div>
+          <p class="muted small" style="text-align:center">'안전신문고로 신고'를 누르면 영상을 만들어 안전신문고 앱으로 바로 보내요. 신고 내용 초안은 자동으로 복사돼요.</p>
         </div>
       </div>
       <div id="ed-picker" class="ed-sheet hidden">

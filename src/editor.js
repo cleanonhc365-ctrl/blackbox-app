@@ -7,6 +7,7 @@ import { getClips, onClips, playableSrc, clipUri } from './store.js';
 import { exportClips, absUri, shareName } from './media.js';
 import { openPlayer } from './player.js';
 import { toast, esc } from './ui.js';
+import { settings } from './settings.js';
 
 const Device = registerPlugin('Device');
 const $ = (id) => document.getElementById(id);
@@ -214,6 +215,14 @@ function renderAll() {
   const { prev, next } = neighbors();
   $('ed-prev').disabled = !prev; $('ed-next').disabled = !next;
   $('ed-parts').textContent = parts.length > 1 ? `${parts.length}개 구간 연결 · 총 ${mmssShort(total)}` : `총 ${mmssShort(total)}`;
+  // 신고 기한(보통 위반 후 7일)
+  const startDay = new Date(parts[0]?.start || Date.now()); startDay.setHours(0, 0, 0, 0);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const limitDays = settings.get('deadline') || 7;
+  const left = limitDays - Math.round((today - startDay) / 86400000);
+  const dlEl = $('ed-deadline');
+  dlEl.className = 'ed-deadline' + (left <= 0 ? ' over' : left <= 2 ? ' late' : '');
+  dlEl.textContent = left <= 0 ? `촬영 후 ${limitDays}일이 지났어요. 신고 기한이 지났을 수 있어요.` : `신고 기한(${limitDays}일)까지 ${left}일 남았어요. 기한은 위반 종류·지역마다 달라 설정에서 바꿀 수 있어요`;
   // 화질
   $('ed-quality').innerHTML = QUALITIES.map((q) => {
     const mb = estMB(plan(q.id));
@@ -228,7 +237,7 @@ function renderAll() {
   const msg = $('ed-msg');
   msg.className = 'ed-msg' + (over ? ' over' : '');
   msg.textContent = over ? '한도를 넘었어요. 구간을 줄이거나 자동 맞춤·표준 화질을 골라 주세요.' : near ? '한도에 가까워요. 실제 크기는 조금 다를 수 있어요.' : '안전신문고에 바로 올릴 수 있는 크기예요.';
-  $('ed-share').disabled = over || busy; $('ed-save').disabled = busy;
+  $('ed-share').disabled = over || busy; $('ed-save').disabled = busy; $('ed-other').disabled = busy;
   // 신고 초안
   $('ed-kinds').innerHTML = KINDS.map((k) => `<button data-k="${esc(k)}" class="${k === kind ? 'on' : ''}">${esc(k)}</button>`).join('');
   if (!draftEdited) $('ed-draft').value = draftText();
@@ -309,11 +318,29 @@ async function make() {
   }
 }
 
-async function doShare() {
+const SAFE_PKG = 'kr.go.safepeople'; // 안전신문고 앱(행정안전부)
+
+/** 안전신문고로 신고: 영상을 만들어 안전신문고 앱으로 바로 보낸다. 앱이 영상 받기를 지원하지 않으면 갤러리에 저장하고 앱을 연다 */
+async function doReport() {
   stopPreview();
   const m = await make();
   if (m.size > LIMIT_MB * 1_000_000) { toast(`만든 파일이 ${(m.size / 1e6).toFixed(0)}MB라 한도를 넘어요. 자동 맞춤을 골라 주세요`); return; }
-  try { await navigator.clipboard.writeText($('ed-draft').value); } catch {}
+  const text = $('ed-draft').value;
+  try { await navigator.clipboard.writeText(text); } catch {}
+  if (!Capacitor.isNativePlatform()) return;
+  const r = await Device.sendToApp({ pkg: SAFE_PKG, path: m.uri, text });
+  if (r.mode === 'sent') { toast('안전신문고로 영상을 보냈어요. 신고 내용은 복사되어 있어요'); return; }
+  if (r.mode === 'notInstalled') { toast('안전신문고 앱이 없어서 설치 화면을 열어요'); await Device.openApp({ pkg: SAFE_PKG }); return; }
+  // 앱이 영상 받기를 지원하지 않으면: 갤러리에 저장해 두고 앱만 연다
+  await Device.saveVideo({ path: m.uri, name: m.name });
+  toast("영상을 갤러리 '블랙박스' 앨범에 저장했어요. 안전신문고에서 첨부해 주세요 (신고 내용은 복사됨)");
+  setTimeout(() => Device.openApp({ pkg: SAFE_PKG }).catch(() => {}), 1200);
+}
+
+/** 다른 앱(카카오톡 등)으로 공유 */
+async function doShare() {
+  stopPreview();
+  const m = await make();
   await Share.share({ title: '안전신문고 신고 영상', files: [m.uri] });
 }
 
@@ -378,7 +405,8 @@ export function initEditor() {
     await openPlayer(p.clip || { id: p.key, start: p.start, addr: p.addr, dur: p.dur }, { src: p.src, t: local });
     toast('두 손가락으로 번호판을 확대한 뒤 "장면 사진 저장"을 누르세요');
   });
-  $('ed-share').onclick = run(doShare);
+  $('ed-share').onclick = run(doReport);
+  $('ed-other').onclick = run(doShare);
   $('ed-save').onclick = run(doSave);
   // 보관함에서 지워진 영상이 편집 중이면 비우기
   onClips((list) => {

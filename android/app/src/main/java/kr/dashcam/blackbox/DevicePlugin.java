@@ -202,4 +202,70 @@ public class DevicePlugin extends Plugin {
             } catch (Exception e) { call.reject("저장 실패: " + e.getMessage()); }
         }).start();
     }
+
+    /**
+     * 영상을 특정 앱(안전신문고 등)으로 바로 보내기. 공유 목록을 거치지 않는다.
+     * 결과 mode: sent(앱으로 보냄) / noShare(앱은 있지만 영상 받기를 지원 안 함) / notInstalled
+     */
+    @PluginMethod
+    public void sendToApp(PluginCall call) {
+        try {
+            String pkg = call.getString("pkg");
+            String p = call.getString("path");
+            String text = call.getString("text");
+            if (pkg == null || p == null) { call.reject("pkg/path 필요"); return; }
+            if (p.startsWith("file://")) p = Uri.parse(p).getPath();
+            JSObject ret = new JSObject();
+            android.content.pm.PackageManager pm = getContext().getPackageManager();
+            if (pm.getLaunchIntentForPackage(pkg) == null) { ret.put("mode", "notInstalled"); call.resolve(ret); return; }
+            Uri u = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", new File(p));
+            Intent i = new Intent(Intent.ACTION_SEND);
+            i.setType("video/mp4");
+            i.putExtra(Intent.EXTRA_STREAM, u);
+            if (text != null) i.putExtra(Intent.EXTRA_TEXT, text);
+            i.setPackage(pkg);
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (i.resolveActivity(pm) != null) {
+                getActivity().startActivity(i);
+                ret.put("mode", "sent");
+            } else ret.put("mode", "noShare");
+            call.resolve(ret);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** 앱 열기. 설치 안 되어 있으면 Play 스토어 페이지를 연다 */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        try {
+            String pkg = call.getString("pkg");
+            if (pkg == null) { call.reject("pkg 필요"); return; }
+            Intent i = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            JSObject ret = new JSObject();
+            if (i != null) {
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getActivity().startActivity(i);
+                ret.put("mode", "opened");
+            } else {
+                Intent s = new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + pkg));
+                s.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { getActivity().startActivity(s); }
+                catch (Exception e) { getActivity().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                ret.put("mode", "store");
+            }
+            call.resolve(ret);
+        } catch (Exception e) { call.reject(e.getMessage()); }
+    }
+
+    /** 휴대폰 열 상태: 0 정상, 1 약간, 2 보통, 3 심함, 4 위험, 5 비상, 6 꺼짐 직전 */
+    @PluginMethod
+    public void thermal(PluginCall call) {
+        JSObject ret = new JSObject();
+        int st = 0;
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null) st = pm.getCurrentThermalStatus();
+        }
+        ret.put("status", st);
+        call.resolve(ret);
+    }
 }

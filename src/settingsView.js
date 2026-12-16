@@ -15,14 +15,17 @@ const GROUPS = [
     tog('gps', '위치·주소·속도 각인', '영상 아래에 주소와 km/h를 함께 새겨요'),
   ] },
   { title: '자동 실행', items: [
-    tog('_bt', '차량 블루투스 연결 시 시작', '다음 단계에서 추가돼요', true),
-    tog('_charge', '충전 연결 시 시작', '다음 단계에서 추가돼요', true),
-    tog('_bg', '화면을 꺼도 계속 녹화', '다음 단계에서 추가돼요', true),
+    tog('autoCharge', '충전 연결 시 자동 녹화', '앱이 켜진 채 충전기를 꽂으면 녹화를 시작하고, 뽑고 1분 뒤 멈춰요'),
+    tog('_bt', '차량 블루투스 연결 시 시작', '녹화 방식을 휴대폰 기본 카메라 엔진으로 바꾸는 다음 단계에서 추가돼요', true),
+    tog('_bg', '화면을 꺼도 계속 녹화', '위와 같이 다음 단계에서 추가돼요', true),
   ] },
   { title: '주행 안전', items: [
     seg3('sens', '충격 감지 감도', [['낮음', '낮음'], ['보통', '보통'], ['높음', '높음']]),
     tog('wake', '화면 꺼짐 방지', '녹화 중에는 화면이 꺼지지 않아요'),
     tog('oledAuto', '5분 후 OLED 절전 시계', '화면을 5분간 안 만지면 시계 화면으로 바꿔요'),
+  ] },
+  { title: '신고', items: [
+    seg3('deadline', '신고 기한 안내', [[3, '3일'], [7, '7일'], [14, '14일']]),
   ] },
   { title: '저장 공간', items: [
     seg3('limitMB', '보관 한도', [[1024, '1GB'], [10240, '10GB'], [30720, '30GB']]),
@@ -40,7 +43,7 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="group"><div class="group-title">문제 진단</div><button class="chip" id="btn-diag" style="min-height:44px">진단 정보 보기</button><pre id="diag-out" style="white-space:pre-wrap;font-size:12px;color:#C9CDD3;margin:0"></pre></div>' + '<div class="muted small" style="padding:0 4px">버전 0.4.0 · 2단계 (신고 편집기)</div>';
+  }).join('')}</div>`).join('') + '<div class="group"><div class="group-title">문제 진단</div><button class="chip" id="btn-diag" style="min-height:44px">진단 정보 보기</button><pre id="diag-out" style="white-space:pre-wrap;font-size:12px;color:#C9CDD3;margin:0"></pre></div>' + '<div class="muted small" style="padding:0 4px">버전 0.4.1 · 2단계 (신고 편집기)</div>';
 }
 
 export function initSettings() {
