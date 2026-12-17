@@ -48,6 +48,8 @@ public class RecPlugin extends Plugin {
         if (call.getDouble("limitMB") != null) engine.limitBytes = (long) (call.getDouble("limitMB") * 1024 * 1024);
         if (call.getBoolean("fifo") != null) engine.fifo = call.getBoolean("fifo");
         if (call.getBoolean("mic") != null) engine.setMic(call.getBoolean("mic"));
+        if (call.getBoolean("heatGuard") != null) engine.heatGuard = call.getBoolean("heatGuard");
+        if (call.getBoolean("floatBadge") != null) FloatBadge.enabled = call.getBoolean("floatBadge");
     }
 
     /** 권한 확인(없으면 한 번에 요청) */
@@ -151,9 +153,25 @@ public class RecPlugin extends Plugin {
         getActivity().runOnUiThread(() -> { engine.enforceLimit(); call.resolve(); });
     }
 
+    /** 다른 앱 위에 표시 권한 */
+    @PluginMethod
+    public void overlayAllowed(PluginCall call) { JSObject o = new JSObject(); o.put("allowed", FloatBadge.allowed(getContext())); call.resolve(o); }
+
+    @PluginMethod
+    public void requestOverlay(PluginCall call) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(i);
+        } catch (Exception e) { call.reject(e.getMessage()); return; }
+        call.resolve();
+    }
+
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
+        FloatBadge.hide(getContext());
         if (previewWanted && engine != null) {
             engine.setRotation(getActivity().getWindowManager().getDefaultDisplay().getRotation());
             engine.setPreviewView(MainActivity.previewView);
@@ -167,5 +185,6 @@ public class RecPlugin extends Plugin {
         if (engine == null) return;
         engine.setPreviewView(null);
         if (!engine.isRecording()) engine.close(); // 녹화 중이 아니면 카메라를 놓아 준다
+        else FloatBadge.show(getContext(), engine.recordingSince()); // 앱을 닫아도 녹화 중임을 보이게
     }
 }

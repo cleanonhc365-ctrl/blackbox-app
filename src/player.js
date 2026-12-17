@@ -65,7 +65,7 @@ export async function openPlayer(c, opts = {}) {
   } else el.play().catch(() => {});
 }
 
-function closePlayer() {
+export function closePlayer() {
   const el = v();
   el.pause(); el.removeAttribute('src'); el.load();
   $('player').classList.add('hidden');

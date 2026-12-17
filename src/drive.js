@@ -479,6 +479,7 @@ function showAddr() { const el = $('st-addr'); el.textContent = gps.addr || '주
 const nativeOpts = () => ({
   seg: settings.get('seg'), quality: settings.get('quality'), mic: settings.get('mic'), gps: settings.get('gps'),
   shockG: SENS_G[settings.get('sens')], limitMB: settings.get('limitMB'), fifo: settings.get('fifo'),
+  heatGuard: settings.get('heatGuard'), floatBadge: settings.get('floatBadge'),
 });
 async function pushOptions() { try { nat = { ...nat, ...(await Rec.setOptions(nativeOpts())) }; } catch {} }
 
@@ -547,7 +548,7 @@ export function initDrive() {
   document.addEventListener('pointerdown', () => (idleSince = Date.now()), true);
   settings.onChange((k) => {
     if (k === 'mic') applyMic();
-    if (NATIVE && ['seg', 'quality', 'gps', 'sens', 'limitMB', 'fifo'].includes(k)) pushOptions();
+    if (NATIVE && ['seg', 'quality', 'gps', 'sens', 'limitMB', 'fifo', 'heatGuard', 'floatBadge'].includes(k)) pushOptions();
     if (k === 'quality' && !recording && !NATIVE) startCamera().catch(() => {});
     if (k === 'orient') applyOrientation();
     if (k === 'gps' && settings.get('gps')) startGps();

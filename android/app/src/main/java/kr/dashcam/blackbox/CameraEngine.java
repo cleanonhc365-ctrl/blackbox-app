@@ -107,6 +107,8 @@ public class CameraEngine implements LifecycleOwner {
     private int targetRotation = Surface.ROTATION_0;
     private float wantZoom = 1f;
     private boolean hot = false;
+    private int heatLevel = 0; // 0 정상, 1 한 단계 낮춤, 2 두 단계 낮춤
+    public boolean heatGuard = true;
     private String boundQuality = null;
 
     // 녹화
@@ -163,6 +165,8 @@ public class CameraEngine implements LifecycleOwner {
 
     public boolean isOpen() { return opened; }
     public boolean isRecording() { return recording; }
+    private long recStart = 0;
+    public long recordingSince() { return recStart; }
 
     public void open() {
         if (opened || opening) return;
@@ -200,26 +204,38 @@ public class CameraEngine implements LifecycleOwner {
         boundQuality = null;
     }
 
+    // 화질 단계: 0=720p, 1=1080p, 2=4K. 과열 단계에 따라 한 단계씩 낮춘다
+    private int level() {
+        int l = "4K".equals(quality) ? 2 : "720p".equals(quality) || "절약".equals(quality) ? 0 : 1;
+        return Math.max(0, l - heatLevel);
+    }
+
     private int bitrate() {
-        if (hot || "절약".equals(quality)) return 2_000_000;
-        if ("720p".equals(quality)) return 3_500_000;
-        return 6_000_000;
+        switch (level()) {
+            case 2: return 40_000_000;  // 4K: 번호판이 가장 잘 보임(3분 약 0.9GB)
+            case 0: return 6_000_000;   // 720p
+            default: return 16_000_000; // 1080p (3분 약 360MB)
+        }
     }
 
     private Quality camQuality() {
-        if (hot || "절약".equals(quality) || "720p".equals(quality)) return Quality.HD;
-        return Quality.FHD;
+        switch (level()) {
+            case 2: return Quality.UHD;
+            case 0: return Quality.HD;
+            default: return Quality.FHD;
+        }
     }
 
     @SuppressLint("RestrictedApi")
     private void bind() {
         provider.unbindAll();
         Recorder recorder = new Recorder.Builder()
-            .setQualitySelector(QualitySelector.from(camQuality(), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
+            .setQualitySelector(QualitySelector.from(camQuality(), FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
             .setTargetVideoEncodingBitRate(bitrate())
             .build();
-        videoCapture = new VideoCapture.Builder<>(recorder).setTargetRotation(targetRotation).build();
-        preview = new Preview.Builder().build();
+        videoCapture = new VideoCapture.Builder<>(recorder).setTargetRotation(targetRotation)
+            .setTargetFrameRate(new android.util.Range<>(30, 30)).build();
+        preview = new Preview.Builder().setTargetRotation(targetRotation).build();
         if (previewView != null) preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
         if (glThread == null) { glThread = new HandlerThread("overlay"); glThread.start(); }
@@ -234,7 +250,7 @@ public class CameraEngine implements LifecycleOwner {
             .addEffect(overlay)
             .build();
         camera = provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, group);
-        boundQuality = quality + (hot ? "-hot" : "");
+        boundQuality = quality + "-" + heatLevel;
         try { camera.getCameraControl().setZoomRatio(clampZoom(wantZoom)); } catch (Exception ignore) {}
     }
 
@@ -244,9 +260,16 @@ public class CameraEngine implements LifecycleOwner {
         if (preview != null) preview.setSurfaceProvider(v == null ? null : v.getSurfaceProvider());
     }
 
+    /** 휴대폰 방향이 바뀌면 미리보기·녹화 방향을 맞춘다. 녹화 중이면 새 방향으로 새 구간을 시작 */
     public void setRotation(int rotation) {
+        if (rotation == targetRotation) return;
         targetRotation = rotation;
-        if (videoCapture != null) videoCapture.setTargetRotation(rotation); // 다음 구간부터 적용
+        if (preview != null) preview.setTargetRotation(rotation);
+        if (videoCapture != null) videoCapture.setTargetRotation(rotation);
+        if (recording && current != null && System.currentTimeMillis() - segStart > 1500) {
+            main.removeCallbacks(rollTask);
+            main.postDelayed(rollTask, 700); // 돌리는 동안 여러 번 바뀌는 것을 모아서 한 번만
+        }
     }
 
     /* ---------------- 확대 · 축소 ---------------- */
@@ -332,6 +355,7 @@ public class CameraEngine implements LifecycleOwner {
         if (recording) return;
         if (!opened) { open(); main.postDelayed(this::startRecording, 800); return; }
         recording = true;
+        recStart = System.currentTimeMillis();
         Intent svc = new Intent(ctx, RecorderService.class);
         if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(svc); else ctx.startService(svc);
         prevId = null;
@@ -342,6 +366,7 @@ public class CameraEngine implements LifecycleOwner {
     public void stopRecording() {
         if (!recording) return;
         recording = false;
+        FloatBadge.hide(ctx);
         main.removeCallbacks(rollTask);
         if (current != null) current.stop();
         ctx.stopService(new Intent(ctx, RecorderService.class));
@@ -352,9 +377,11 @@ public class CameraEngine implements LifecycleOwner {
     private void startSegment() {
         if (!recording || videoCapture == null) return;
         // 과열 상태가 바뀌었거나 화질 설정이 바뀌었으면 새 설정으로 다시 연결
-        boolean nowHot = thermal() >= 3;
-        if (nowHot != hot) { hot = nowHot; emit("heat", msgBool("hot", hot)); }
-        String want = quality + (hot ? "-hot" : "");
+        // 과열: 4(위험) 이상이면 한 단계, 5 이상이면 두 단계 낮춤. 3(심함)까지는 화질 유지
+        int t = heatGuard ? thermal() : 0;
+        int nl = t >= 5 ? 2 : t >= 4 ? 1 : 0;
+        if (nl != heatLevel) { heatLevel = nl; hot = nl > 0; emit("heat", msgBool("hot", hot)); }
+        String want = quality + "-" + heatLevel;
         if (!want.equals(boundQuality)) { try { bind(); } catch (Exception e) { Log.e(TAG, "rebind", e); } }
 
         segStart = System.currentTimeMillis();

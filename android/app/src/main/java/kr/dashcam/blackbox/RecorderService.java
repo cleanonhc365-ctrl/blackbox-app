@@ -20,7 +20,7 @@ import androidx.core.content.ContextCompat;
  * 휴대폰이 카메라·마이크·위치를 계속 쓸 수 있게 해 준다. 실제 녹화는 CameraEngine이 한다.
  */
 public class RecorderService extends Service {
-    public static final String CHANNEL = "recording";
+    public static final String CHANNEL = "recording2";
     public static final String ACTION_STOP = "kr.dashcam.blackbox.STOP";
     private PowerManager.WakeLock wake;
 
@@ -35,7 +35,10 @@ public class RecorderService extends Service {
         }
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            NotificationChannel ch = new NotificationChannel(CHANNEL, "블랙박스 녹화", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CHANNEL, "블랙박스 녹화", NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.setShowBadge(true);
             ch.setDescription("녹화 중임을 알려요");
             nm.createNotificationChannel(ch);
         }
@@ -44,8 +47,15 @@ public class RecorderService extends Service {
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, RecorderService.class).setAction(ACTION_STOP), piFlags);
         Notification n = new NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.presence_video_online)
-            .setContentTitle("블랙박스 녹화 중")
-            .setContentText("화면을 꺼도 계속 녹화해요")
+            .setContentTitle("● 블랙박스 녹화 중")
+            .setUsesChronometer(true)
+            .setWhen(System.currentTimeMillis())
+            .setSilent(true)
+            .setColor(0xFFD32F2F)
+            .setColorized(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentText("앱을 닫거나 화면을 꺼도 계속 녹화해요. 누르면 앱이 열려요")
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(0, "녹화 정지", stop)

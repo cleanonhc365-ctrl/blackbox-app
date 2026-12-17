@@ -120,6 +120,13 @@ async function onAction(e) {
   } catch (err) { if (!String(err?.message).includes('cancel')) toast('오류: ' + err.message); }
 }
 
+/** 뒤로 가기: 선택 모드면 끝내기 */
+export function exitSelecting() {
+  if (!selecting) return false;
+  selecting = false; picked.clear(); render();
+  return true;
+}
+
 export function initLibrary() {
   onClips((list) => { clips = [...list].sort((a, b) => b.start - a.start); render(); });
   settings.onChange((k) => (k === 'limitMB' || k === 'deadline') && render());

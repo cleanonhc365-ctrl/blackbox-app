@@ -8,6 +8,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.camera.view.PreviewView;
 import com.getcapacitor.BridgeActivity;
 
@@ -36,6 +37,23 @@ public class MainActivity extends BridgeActivity {
         previewView.setBackgroundColor(0xFF1A2230);
         previewView.setVisibility(View.INVISIBLE);
         content.addView(previewView, 0, new FrameLayout.LayoutParams(1, 1));
+
+        // 뒤로 가기: 화면(웹)에 먼저 물어보고, 처리할 게 없으면 앱을 끄지 않고 뒤로 보낸다(녹화 계속)
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript("(window.__onBack && window.__onBack()) ? 'y' : 'n'", r -> {
+                    if (r == null || !r.contains("y")) moveTaskToBack(true);
+                });
+            }
+        });
+
+        // 휴대폰을 180도 돌리는 경우(가로→반대 가로)는 화면 설정 변경이 안 오므로 따로 감지
+        android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE);
+        dm.registerDisplayListener(new android.hardware.display.DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) {}
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) { CameraEngine.get(MainActivity.this).setRotation(getWindowManager().getDefaultDisplay().getRotation()); }
+        }, new android.os.Handler(android.os.Looper.getMainLooper()));
     }
 
     @Override
