@@ -3,7 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { KeepAwake } from '@capacitor-community/keep-awake';
 import { settings, QUALITY, SENS_G } from './settings.js';
-import { createWriter, setLocked, getClips, usage, onClips } from './store.js';
+import { createWriter, setLocked, getClips, usage, onClips, addMark } from './store.js';
 import { toast } from './ui.js';
 import { pinch } from './pinch.js';
 
@@ -391,6 +391,16 @@ function updateRecUI() {
   $('oled-rec').textContent = recording ? '● 녹화 중' : '녹화 꺼짐';
 }
 
+/* ---------- 신고 표시: 위반 순간을 기록하고 그 영상을 잠금 ---------- */
+async function markViolation() {
+  if (!recording) { toast('녹화 중일 때 누르면 그 순간이 표시돼요'); return; }
+  addMark(Date.now());
+  const b = $('btn-mark'); b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 600);
+  navigator.vibrate?.([80, 60, 80]);
+  if (NATIVE) await Rec.protect({ kind: 'mark' }); else if (seg) { seg.lockRequested = true; seg.tag = '위반'; }
+  toast("위반 순간을 표시했어요. 보관함의 '위반' 목록에서 찾을 수 있어요");
+}
+
 /* ---------- 잠금(충격/수동) ---------- */
 async function protect(kind) {
   if (NATIVE) {
@@ -517,7 +527,7 @@ async function pollNative() {
 
 function initNative() {
   setInterval(pollNative, 1000);
-  Rec.addListener('locked', () => showLockBanner('shock'));
+  Rec.addListener('locked', (e) => { if (e.kind === 'shock') showLockBanner('shock'); });
   Rec.addListener('heat', (e) => toast(e.hot ? '휴대폰이 뜨거워서 화질을 낮췄어요. 식으면 다시 올려요' : '휴대폰 온도가 내려가서 화질을 되돌렸어요'));
   Rec.addListener('error', (e) => toast(e.message || '카메라 오류'));
   const again = () => requestAnimationFrame(updatePreview);
@@ -537,6 +547,7 @@ export function initDrive() {
   $('btn-rec').onclick = () => (recording ? stopRecording() : startRecording()).catch((e) => toast('녹화 오류: ' + e.message));
   $('btn-mic').onclick = () => { settings.set('mic', !settings.get('mic')); };
   $('btn-lock').onclick = () => protect('manual');
+  $('btn-mark').onclick = () => markViolation().catch((e) => toast('오류: ' + e.message));
   $('btn-lens').onclick = () => nextLens();
   pinch(canvas.parentElement, {
     onPinch: (f) => setZoom(zoom * f),

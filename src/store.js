@@ -28,7 +28,7 @@ export async function initStore() {
     recoverOrphans();
     Rec.addListener('clip', (m) => addClip(m));
     Rec.addListener('deleted', (e) => { const ids = new Set(e.ids || []); if (ids.size) { clips = clips.filter((c) => !ids.has(c.id)); saveIndex(); } });
-    Rec.addListener('locked', (e) => { const ids = new Set(e.ids || []); let ch = false; clips = clips.map((c) => (ids.has(c.id) && !c.locked ? ((ch = true), { ...c, locked: true, tag: c.tag === '주행' ? '충격 감지' : c.tag }) : c)); if (ch) saveIndex(); });
+    Rec.addListener('locked', (e) => { const ids = new Set(e.ids || []); let ch = false; clips = clips.map((c) => (ids.has(c.id) && !c.locked ? ((ch = true), { ...c, locked: true, tag: c.tag === '주행' ? ({ shock: '충격 감지', mark: '위반' }[e.kind] || '수동 보호') : c.tag }) : c)); if (ch) saveIndex(); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNative(); });
   }
 }
@@ -226,4 +226,19 @@ export async function diagnose() {
     lines.push(`- ${c.id}: 기록 ${Math.round(c.size / 1024)}KB / 실제 ${st} / 변환 ${c.std ? '성공' : '실패'}${c.convertError ? ' [' + c.convertError + ']' : ''} / 쓰기 오류 ${c.appendErrors ?? '?'}${c.lastAppendError ? ' [' + c.lastAppendError + ']' : ''} / 형식 ${c.mime} / 머리 "${head}"`);
   }
   return lines.join('\n');
+}
+
+/* ---------- 신고 표시(위반 순간) ---------- */
+// 주행 중 '신고' 버튼을 누른 시각들. 영상과는 시각으로 짝지어요
+const MARKS = 'bb.marks.v1';
+let marks = JSON.parse(localStorage.getItem(MARKS) || '[]');
+export function addMark(t = Date.now()) {
+  marks = [...marks.filter((x) => t - x < 60 * 86400000), t]; // 60일 지난 표시는 정리
+  localStorage.setItem(MARKS, JSON.stringify(marks));
+  emit();
+}
+/** 이 영상 안에 있는 신고 표시들(영상 시작부터 초) */
+export function marksIn(c) {
+  const end = c.start + Math.max(1, c.dur || 0) * 1000 + 1500;
+  return marks.filter((t) => t >= c.start - 500 && t <= end).map((t) => Math.max(0, (t - c.start) / 1000));
 }

@@ -1,7 +1,7 @@
 // 녹화 보관함: 목록, 재생, 잠금, 공유, 삭제
 import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
-import { onClips, setLocked, deleteClip, usage } from './store.js';
+import { onClips, setLocked, deleteClip, usage, marksIn } from './store.js';
 import { openPlayer, initPlayer } from './player.js';
 import { editClip } from './editor.js';
 import { settings } from './settings.js';
@@ -33,7 +33,7 @@ function render() {
   $('lg-normal').textContent = `일반 ${mb(u.normal)}`;
 
   const today = startOfDay(Date.now());
-  shown = clips.filter((c) => filter === 'all' || (filter === 'locked' ? c.locked : c.start >= today));
+  shown = clips.filter((c) => filter === 'all' || (filter === 'locked' ? c.locked : filter === 'mark' ? marksIn(c).length || c.tag === '위반' : c.start >= today));
   const list = $('clip-list');
   updateBar();
   if (!shown.length) { list.innerHTML = '<div class="empty">아직 녹화된 영상이 없어요</div>'; return; }
@@ -43,14 +43,16 @@ function render() {
     // 신고 기한 안내(설정의 기한 기준, 기본 7일)
     const left = (settings.get('deadline') || 7) - days;
     const dl = left <= 0 ? '<span class="dtag over">신고 기한 지남</span>' : left <= 2 ? `<span class="dtag late">신고 ${left}일 남음</span>` : `<span class="dtag">신고 ${left}일 남음</span>`;
+    const mk = marksIn(c);
+    const vt = mk.length || c.tag === '위반' ? `<span class="vtag">위반${mk.length > 1 ? ' ' + mk.length : ''}</span>` : '';
     const on = picked.has(c.id);
     const check = selecting ? `<button class="check ${on ? 'on' : ''}" data-act="pick" aria-label="선택">${on ? CHECK : ''}</button>` : '';
-    return `<div class="clip ${c.locked ? 'locked' : ''} ${on ? 'picked' : ''}" data-id="${esc(c.id)}">${check}
+    return `<div class="clip ${c.locked ? 'locked' : ''} ${on ? 'picked' : ''} ${vt ? 'violation' : ''}" data-id="${esc(c.id)}">${check}
       <button class="thumb" data-act="play" aria-label="재생">${PLAY}<span class="dur">${pad(Math.floor((c.dur || 0) / 60))}:${pad((c.dur || 0) % 60)}</span></button>
       <div class="clip-info">
         <div class="clip-time"><span class="muted" style="font-size:12px">${d.getMonth() + 1}/${d.getDate()}</span> <b>${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</b></div>
         <div class="clip-sub">${esc(c.tag)} · ${mb(c.size)}${c.addr ? ' · ' + esc(c.addr) : ''}</div>
-        ${selecting ? `<div class="clip-actions">${dl}</div>` : `<div class="clip-actions">${dl}<button data-act="report">신고</button><button data-act="share">공유</button><button data-act="del" class="del">삭제</button></div>`}
+        ${selecting ? `<div class="clip-actions">${vt}${dl}</div>` : `<div class="clip-actions">${vt}${dl}<button data-act="report">신고</button><button data-act="share">공유</button><button data-act="del" class="del">삭제</button></div>`}
       </div>
       ${selecting ? (c.locked ? `<span class="lockbtn on" aria-label="잠금됨">${LOCK}</span>` : '') : `<button class="lockbtn ${c.locked ? 'on' : ''}" data-act="lock" aria-label="잠금 보호 켜기/끄기">${c.locked ? LOCK : UNLOCK}</button>`}
     </div>`;
@@ -116,7 +118,7 @@ async function onAction(e) {
       await Share.share({ title: '블랙박스 영상', files: [uri] });
     }
     if (act === 'play') await openPlayer(c);
-    if (act === 'report') { window.dispatchEvent(new CustomEvent('go-tab', { detail: 'editor' })); await editClip(c.id); }
+    if (act === 'report') { window.dispatchEvent(new CustomEvent('go-tab', { detail: 'editor' })); const m = marksIn(c)[0]; await editClip(c.id, m != null ? { a: Math.max(0, m - 10), b: m + 10 } : null); }
   } catch (err) { if (!String(err?.message).includes('cancel')) toast('오류: ' + err.message); }
 }
 

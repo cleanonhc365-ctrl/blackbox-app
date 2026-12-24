@@ -41,6 +41,7 @@
         <button class="round" id="btn-mic" aria-label="실내 음성 녹음 켜기/끄기"><svg class="ic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
         <button class="rec" id="btn-rec" aria-label="녹화 시작/정지"><span></span></button>
         <button class="round" id="btn-lens" aria-label="렌즈 바꾸기(광각)"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M3 12h2M19 12h2"/></svg></button>
+        <button class="round mark" id="btn-mark" aria-label="위반 순간 표시">위반</button>
         <button class="round blue" id="btn-lock" aria-label="지금 구간 수동 보호"><svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
         <button class="round amber" id="btn-clock" aria-label="OLED 절전 시계"><svg class="ic" viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
       </div>
@@ -57,7 +58,7 @@
           <div class="muted small">한도를 넘으면 잠금 안 된 가장 오래된 영상부터 자동 삭제돼요</div>
         </div>
         <div class="filters" id="filters">
-          <button data-f="all" class="on">전체</button><button data-f="locked">잠금됨</button><button data-f="today">오늘</button>
+          <button data-f="all" class="on">전체</button><button data-f="locked">잠금됨</button><button data-f="mark">위반</button><button data-f="today">오늘</button>
         </div>
         <div id="clip-list" class="list"></div>
       </div>
@@ -73,18 +74,21 @@
       <header class="top"><h1>신고 영상 편집</h1><span class="chip">안전신문고 130MB 이하</span></header>
       <div class="scroll">
         <div class="ed-src">
-          <button id="ed-from-lib" class="ed-srcbtn primary">보관함에서 선택</button>
-          <button id="ed-from-gal" class="ed-srcbtn">갤러리에서 불러오기</button>
+          <button id="ed-from-lib" class="ed-srcbtn primary">보관함</button>
+          <button id="ed-from-gal" class="ed-srcbtn">갤러리</button>
           <input type="file" id="ed-file" accept="video/*" class="hidden" />
         </div>
-        <div id="ed-empty" class="card"><b>신고할 영상을 먼저 골라 주세요</b><p class="muted">보관함의 녹화 영상이나 휴대폰 갤러리의 영상을 불러와서, 필요한 부분만 잘라 130MB 이하로 만들 수 있어요.</p></div>
+        <div id="ed-empty" class="card"><b>신고할 영상을 먼저 골라 주세요</b><p class="muted">보관함에서 영상을 재생하고 '시작'·'끝'을 누른 뒤 '신고하기'를 누르면 여기로 와요. 위 버튼으로 직접 고를 수도 있어요.</p></div>
         <div id="ed-main" class="hidden">
           <div class="ed-view">
             <video id="ed-video" playsinline muted></video>
             <div class="ed-stamp" id="ed-stamp"></div>
             <button id="ed-play" class="ed-playbtn" aria-label="미리보기">▶</button>
           </div>
+          <div class="ed-sum" id="ed-sum"><div><span class="muted">신고할 구간</span><b id="ed-sum-range"></b></div><span id="ed-sum-len" class="ed-sum-len"></span></div>
           <div id="ed-deadline" class="ed-deadline"></div>
+          <details class="ed-adjust" id="ed-adjust">
+            <summary>구간 다시 조정 · 앞뒤 영상 붙이기</summary>
           <div class="ed-joinrow">
             <button id="ed-prev" class="ed-mini">◀ 앞 구간 붙이기</button>
             <span id="ed-parts" class="muted ed-partinfo"></span>
@@ -103,6 +107,7 @@
               <button id="ed-set-end" class="ed-mini">지금 위치를 끝으로</button>
             </div>
           </div>
+          </details>
           <div class="card ed-card">
             <b>화질 · 압축</b>
             <div class="ed-quality" id="ed-quality"></div>
@@ -177,15 +182,21 @@
       <div class="pv-bar">
         <button id="pv-play" class="pv-play" aria-label="재생/일시정지">❚❚</button>
         <span class="pv-time" id="pv-time">00:00</span>
-        <input type="range" id="pv-seek" class="pv-seek" min="0" max="1000" value="0" />
+        <div class="pv-seekwrap"><div class="pv-range" id="pv-range"></div><input type="range" id="pv-seek" class="pv-seek" min="0" max="1000" value="0" /></div>
         <span class="pv-time" id="pv-dur">00:00</span>
       </div>
-      <div class="pv-actions">
-        <button id="pv-shot" class="pv-btn primary">장면 사진 저장</button>
-        <button id="pv-reset" class="pv-btn">원래 크기</button>
-        <button id="player-ext" class="pv-btn">휴대폰 플레이어</button>
+      <div class="pv-trim" id="pv-trim">
+        <button id="pv-in" class="pv-btn">⟦ 시작 <b id="pv-in-t">00:00</b></button>
+        <span class="pv-len" id="pv-len">전체</span>
+        <button id="pv-out" class="pv-btn">끝 <b id="pv-out-t">00:00</b> ⟧</button>
       </div>
-      <div class="pv-hint">두 손가락으로 확대 · 한 손가락으로 이동 · 두 번 탭하면 2.5배/원래대로</div>
+      <div class="pv-actions">
+        <button id="pv-shot" class="pv-btn">장면 사진</button>
+        <button id="pv-reset" class="pv-btn">원래 크기</button>
+        <button id="player-ext" class="pv-btn">외부 앱</button>
+        <button id="pv-report" class="pv-btn primary">신고하기</button>
+      </div>
+      <div class="pv-hint">신고할 장면에서 '시작', 끝나는 곳에서 '끝'을 누른 뒤 '신고하기' · 두 손가락으로 확대</div>
     </div>
     <div id="toast" class="toast hidden"></div>
   </div>

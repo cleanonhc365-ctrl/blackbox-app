@@ -2,8 +2,11 @@
   color-scheme: dark;
   --bg: #0A0B0D; --surface: #15171B; --card: #121418; --line: #26292F; --line2: #1E2126;
   --text: #F2F3F5; --muted: #9AA0A8; --amber: #FFB020; --red: #FF4D4F; --blue: #4C9AFF; --green: #3DD68C;
-  --safe-top: max(env(safe-area-inset-top, 0px), 28px);
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+  /* --sbt/--sbr/--sbb/--sbl: 앱이 알려 주는 상태 표시줄·내비게이션 버튼 크기 */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--sbt, 28px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--sbb, 0px), 12px);
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--sbl, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--sbr, 0px));
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, "Noto Sans KR", sans-serif; overscroll-behavior: none; }
@@ -14,7 +17,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .amber { color: var(--amber); } .blue { color: var(--blue); }
 .amber-bg { background: var(--amber); } .blue-bg { background: var(--blue); }
 
-#app { height: 100%; display: flex; flex-direction: column; padding-top: var(--safe-top); }
+#app { height: 100%; display: flex; flex-direction: column; padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
 .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
 .screen.active { display: flex; }
 .top { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 10px; gap: 8px; }
@@ -89,7 +92,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .toggle:disabled { opacity: .4; }
 
 /* 탭 */
-.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line2); background: #0E1013; padding: 8px 0 var(--safe-bottom); }
+.tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--line2); background: #0E1013; padding: 8px 0 var(--safe-bottom); margin: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left)); }
 .tabs button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); min-height: 44px; justify-content: center; background: none; border: none; }
 .tabs button.on { color: var(--amber); }
 
@@ -105,17 +108,27 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .pill { position: absolute; top: var(--safe-top); right: 16px; min-height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
 .toast { position: fixed; left: 16px; right: 16px; bottom: 100px; padding: 12px 14px; border-radius: 10px; background: #23262C; border: 1px solid var(--line); font-size: 14px; z-index: 70; text-align: center; }
 
-/* 가로 거치(블랙박스 권장): 영상 왼쪽, 버튼 오른쪽 세로 배치 */
+/* 가로 거치(블랙박스 권장): 왼쪽 세로 탭 · 가운데 영상 크게 · 오른쪽 버튼 */
 @media (orientation: landscape) and (max-height: 600px) {
-  #app { padding-top: max(env(safe-area-inset-top, 0px), 24px); }
+  #app { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    padding: max(var(--sbt, 0px), 6px) var(--safe-right) max(var(--sbb, 0px), 6px) var(--safe-left); }
+  .screen { grid-column: 2; grid-row: 1; }
+  .tabs { grid-column: 1; grid-row: 1; grid-template-columns: 1fr; grid-auto-rows: 1fr; border-top: none; border-right: 1px solid var(--line2);
+    padding: 4px 4px; width: 72px; margin: 0; }
+  .tabs button { min-height: 48px; font-size: 11px; }
+  .top { padding: 2px 12px 6px; } .top h1 { font-size: 17px; }
   #screen-drive.active { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
-  #screen-drive .top { grid-column: 1 / 3; padding: 0 16px 6px; }
-  #screen-drive .stage { grid-column: 1; grid-row: 2; margin: 0 0 0 12px; }
-  #screen-drive .status-chips { grid-column: 1; grid-row: 3; padding: 6px 12px; }
-  #screen-drive .controls { grid-column: 2; grid-row: 2 / 4; flex-direction: column; padding: 0 16px; gap: 12px; justify-content: center; }
-  .tabs { padding-bottom: 6px; } .tabs button { min-height: 40px; flex-direction: row; gap: 6px; }
+  #screen-drive .top { grid-column: 1 / 3; }
+  #screen-drive .stage { grid-column: 1; grid-row: 2; margin: 0 0 0 8px; border-radius: 12px; }
+  #screen-drive .status-chips { grid-column: 1; grid-row: 3; padding: 6px 8px 0; }
+  #screen-drive .controls { grid-column: 2; grid-row: 2 / 4; display: grid; grid-template-columns: auto auto; align-content: center; justify-items: center;
+    padding: 0 8px 0 12px; gap: 10px; }
+  #screen-drive .controls .rec { grid-column: 1 / 3; order: -1; }
+  .round { width: 52px; height: 52px; }
+  .rec { width: 72px; height: 72px; } .rec span { width: 52px; height: 52px; }
+  .toast { bottom: 24px; left: 96px; }
 }
-
+.round, .rec { flex: none; aspect-ratio: 1; }
 /* 보관함 선택 삭제 */
 .select-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-top: 1px solid var(--line2); background: #121418; }
 .sel-btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; }
@@ -134,7 +147,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .zoom-hint { position: absolute; right: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.55); font-size: 13px; color: var(--amber); pointer-events: none; }
 
 /* 재생 화면(확대·이동·사진 저장) */
-.player { position: fixed; inset: 0; background: #000; z-index: 60; display: flex; flex-direction: column; padding: var(--safe-top) 0 calc(var(--safe-bottom) + 10px); }
+.player { position: fixed; inset: 0; background: #000; z-index: 60; display: flex; flex-direction: column; padding: var(--safe-top) var(--safe-right) calc(var(--safe-bottom) + 10px) var(--safe-left); }
 .pv-top { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
 .pv-title { flex: 1; font-size: 14px; color: #C9CDD3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pv-box { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
@@ -201,3 +214,31 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 body.native-cam, body.native-cam #app, body.native-cam #screen-drive, body.native-cam .stage { background: transparent; }
 body.native-cam { background: transparent; }
 html:has(body.native-cam) { background: transparent; }
+
+.pv-seekwrap { position: relative; flex: 1; display: flex; align-items: center; }
+.pv-seekwrap .pv-seek { flex: 1; position: relative; z-index: 1; }
+.pv-range { position: absolute; top: 50%; height: 8px; transform: translateY(-50%); background: rgba(255,176,32,.35); border-radius: 4px; left: 0; width: 0; pointer-events: none; }
+.pv-trim { display: flex; align-items: center; gap: 8px; padding: 0 12px 8px; }
+.pv-trim .pv-btn { flex: 1; font-size: 14px; } .pv-trim b { color: var(--amber); font-family: monospace; }
+.pv-len { min-width: 64px; text-align: center; font-size: 13px; color: #C9CDD3; }
+.pv-actions .pv-btn { flex: 1; padding: 0 8px; }
+
+.ed-view { aspect-ratio: auto; max-height: 64vh; display: flex; justify-content: center; }
+.ed-view video { width: 100%; height: auto; max-height: 64vh; }
+.ed-sum { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line2); }
+.ed-sum > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ed-sum b { font-size: 17px; font-family: monospace; }
+.ed-sum-len { font-size: 20px; font-weight: 700; color: var(--amber); }
+.ed-adjust { border-radius: 12px; background: var(--card); border: 1px solid var(--line2); padding: 0 12px; }
+.ed-adjust summary { min-height: 48px; display: flex; align-items: center; font-size: 14px; color: #C9CDD3; cursor: pointer; }
+.ed-adjust[open] { padding-bottom: 12px; } .ed-adjust[open] > * + * { margin-top: 10px; }
+.ed-adjust .ed-card { border: none; padding: 0; background: none; }
+#screen-editor .scroll { font-size: 15px; }
+@media (orientation: landscape) and (max-height: 600px) { .ed-view, .ed-view video { max-height: 78vh; } }
+
+/* 위반 표시 */
+.round.mark { font-size: 15px; font-weight: 800; color: #fff; background: #B3261E; border-color: #B3261E; }
+.round.mark.flash { background: var(--amber); border-color: var(--amber); color: #1A1200; }
+.vtag { padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #3A1416; color: #FF8A8C; white-space: nowrap; font-weight: 700; }
+.clip.violation { border-color: #5A2023; }
+#player:not(.hidden) ~ #toast { bottom: auto; top: calc(var(--safe-top) + 56px); }

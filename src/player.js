@@ -1,6 +1,6 @@
 // 영상 재생 화면: 두 손가락 확대·이동, 확대한 장면을 사진으로 저장(번호판 확인용)
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { playableSrc, clipUri } from './store.js';
+import { playableSrc, clipUri, marksIn } from './store.js';
 import { toast } from './ui.js';
 import { pinch } from './pinch.js';
 
@@ -14,6 +14,7 @@ const fileStamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getD
 let playing = null;
 let s = 1, tx = 0, ty = 0; // 확대 배율과 이동량(화면 픽셀)
 let seeking = false;
+let tin = null, tout = null; // 신고할 구간(초)
 const MAX = 8;
 
 const box = () => $('pv-box');
@@ -49,6 +50,15 @@ async function openExternal(c) {
 
 export async function openPlayer(c, opts = {}) {
   playing = c;
+  tin = null; tout = null;
+  // 신고 표시가 있는 영상이면 그 순간 앞뒤 10초를 미리 골라 둠
+  const mk = !opts.src && c.start ? marksIn(c)[0] : undefined;
+  if (mk != null) { tin = Math.max(0, mk - 10); tout = mk + 10; }
+  // 편집기에서 번호판 캡처용으로 연 경우에는 구간 자르기를 숨김
+  const trim = !opts.src;
+  $('pv-trim').classList.toggle('hidden', !trim);
+  $('pv-report').classList.toggle('hidden', !trim);
+  renderTrim();
   resetZoom();
   const el = v();
   $('player-msg').classList.add('hidden');
@@ -62,6 +72,10 @@ export async function openPlayer(c, opts = {}) {
   if (opts.t != null) { // 특정 장면에서 멈춘 채로 열기(번호판 캡처용)
     el.addEventListener('loadedmetadata', () => { try { el.currentTime = opts.t; } catch {} }, { once: true });
     el.pause();
+  } else if (tin != null) {
+    el.addEventListener('loadedmetadata', () => { if (tout > dur()) tout = dur(); try { el.currentTime = tin; } catch {} renderTrim(); }, { once: true });
+    el.play().catch(() => {});
+    toast('위반 표시한 순간 앞뒤 10초를 골라 뒀어요');
   } else el.play().catch(() => {});
 }
 
@@ -74,6 +88,27 @@ export function closePlayer() {
 
 const dur = () => { const d = v().duration; return isFinite(d) && d > 0 ? d : (playing?.dur || 0); };
 function togglePlay() { const el = v(); if (el.paused) el.play().catch(() => {}); else el.pause(); }
+
+/* ---------- 신고할 구간 ---------- */
+function renderTrim() {
+  const d = dur();
+  const a = tin ?? 0, b = tout ?? d;
+  $('pv-in-t').textContent = mmss(a);
+  $('pv-out-t').textContent = mmss(b);
+  $('pv-len').textContent = tin == null && tout == null ? '전체' : `${Math.max(0, Math.round(b - a))}초`;
+  const r = $('pv-range');
+  if (d > 0 && (tin != null || tout != null)) { r.style.left = (a / d) * 100 + '%'; r.style.width = ((b - a) / d) * 100 + '%'; }
+  else { r.style.left = '0'; r.style.width = '0'; }
+}
+function setIn() { const t = v().currentTime; tin = t; if (tout != null && tout <= t + 0.5) tout = null; renderTrim(); toast(`시작 ${mmss(t)}`); }
+function setOut() { const t = v().currentTime; if (t < 0.5) { toast('조금 재생한 뒤 끝을 눌러 주세요'); return; } tout = t; if (tin != null && tin >= t - 0.5) tin = null; renderTrim(); toast(`끝 ${mmss(t)}`); }
+function report() {
+  if (!playing) return;
+  const c = playing, a = tin ?? 0, b = tout ?? dur();
+  closePlayer();
+  window.dispatchEvent(new CustomEvent('go-tab', { detail: 'editor' }));
+  window.dispatchEvent(new CustomEvent('report-clip', { detail: { id: c.id, a, b } }));
+}
 
 /** 지금 화면에 보이는(확대된) 부분을 원본 화질로 잘라 사진으로 저장 */
 async function saveShot() {
@@ -127,13 +162,16 @@ export function initPlayer() {
   });
   $('pv-play').onclick = togglePlay;
   $('pv-reset').onclick = resetZoom;
+  $('pv-in').onclick = setIn;
+  $('pv-out').onclick = setOut;
+  $('pv-report').onclick = report;
   $('pv-shot').onclick = () => saveShot().catch((e) => toast('사진 저장 오류: ' + e.message));
   $('player-ext').onclick = () => playing && openExternal(playing).catch((err) => toast('열 수 없어요: ' + err.message));
   $('player-close').onclick = closePlayer;
   const seek = $('pv-seek');
   el.addEventListener('play', () => ($('pv-play').textContent = '❚❚'));
   el.addEventListener('pause', () => ($('pv-play').textContent = '▶'));
-  el.addEventListener('loadedmetadata', () => { $('pv-dur').textContent = mmss(dur()); apply(); });
+  el.addEventListener('loadedmetadata', () => { $('pv-dur').textContent = mmss(dur()); apply(); renderTrim(); });
   el.addEventListener('timeupdate', () => {
     $('pv-time').textContent = mmss(el.currentTime);
     if (!seeking && dur() > 0) seek.value = Math.min(1000, Math.round((el.currentTime / dur()) * 1000));

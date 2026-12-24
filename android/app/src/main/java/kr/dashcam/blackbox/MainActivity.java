@@ -15,6 +15,13 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     /** 카메라 미리보기. 웹 화면 뒤에 깔리고, 웹의 투명한 영역(주행 화면의 영상 칸)으로 보인다 */
     public static PreviewView previewView;
+    private String lastInsetsJs = null;
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (lastInsetsJs != null) getBridge().getWebView().evaluateJavascript(lastInsetsJs, null);
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -37,6 +44,19 @@ public class MainActivity extends BridgeActivity {
         previewView.setBackgroundColor(0xFF1A2230);
         previewView.setVisibility(View.INVISIBLE);
         content.addView(previewView, 0, new FrameLayout.LayoutParams(1, 1));
+
+        // 상태 표시줄·내비게이션 버튼 영역을 화면(CSS 변수)에 알려 줘서 버튼이 그 아래로 숨지 않게
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(), (v, insets) -> {
+            androidx.core.graphics.Insets b = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            float d = getResources().getDisplayMetrics().density;
+            String js = String.format(java.util.Locale.US,
+                "(function(){var s=document.documentElement.style;s.setProperty('--sbt','%dpx');s.setProperty('--sbr','%dpx');s.setProperty('--sbb','%dpx');s.setProperty('--sbl','%dpx');})()",
+                Math.round(b.top / d), Math.round(b.right / d), Math.round(b.bottom / d), Math.round(b.left / d));
+            lastInsetsJs = js;
+            v.post(() -> getBridge().getWebView().evaluateJavascript(js, null));
+            v.postDelayed(() -> getBridge().getWebView().evaluateJavascript(js, null), 1500); // 화면이 다 뜬 뒤 한 번 더
+            return insets;
+        });
 
         // 뒤로 가기: 화면(웹)에 먼저 물어보고, 처리할 게 없으면 앱을 끄지 않고 뒤로 보낸다(녹화 계속)
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

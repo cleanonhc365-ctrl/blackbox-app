@@ -210,6 +210,12 @@ const estMB = (p) => ((b - a) * (p.bps + AUDIO_BPS)) / 8 / 1_000_000 * 1.03;
 function renderAll() {
   const len = Math.max(0, b - a);
   $('ed-range').textContent = `${mmssShort(a)} ~ ${mmssShort(b)} (${Math.round(len)}초)`;
+  { // 맨 위 요약: 실제 시각으로 보여 줌
+    const ta = locate(a), tb = locate(b);
+    const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+    $('ed-sum-range').textContent = parts.length ? `${hm(parts[ta.i].start + ta.local * 1000)} ~ ${hm(parts[tb.i].start + tb.local * 1000)}` : '';
+    $('ed-sum-len').textContent = `${Math.round(len)}초`;
+  }
   $('ed-start').value = sliderVal(a); $('ed-end').value = sliderVal(b);
   $('ed-start-t').textContent = mmss(a); $('ed-end-t').textContent = mmss(b);
   const { prev, next } = neighbors();
@@ -362,12 +368,24 @@ function openPicker() {
   $('ed-picker').classList.remove('hidden');
 }
 
+/** 영상 비율에 맞게 미리보기 칸 크기 맞춤(세로 영상도 크게) */
+function fitView() {
+  const el = v();
+  if (el.videoWidth && el.videoHeight) el.style.aspectRatio = `${el.videoWidth} / ${el.videoHeight}`;
+}
+
 /** 보관함에서 '신고' 버튼으로 바로 열기 */
-export async function editClip(id) {
+export async function editClip(id, range) {
   const c = getClips().find((x) => x.id === id);
   if (!c) return;
   stopPreview();
   await loadClip(c);
+  if (range && (range.a > 0.3 || range.b < total - 0.3)) {
+    a = Math.max(0, Math.min(range.a, total)); b = Math.max(a + 0.5, Math.min(range.b, total));
+    $('ed-adjust').open = false;
+    await showAt(a);
+    renderAll();
+  }
 }
 
 export function initEditor() {
@@ -387,6 +405,8 @@ export function initEditor() {
   $('ed-play').onclick = run(togglePreview);
   const el = v();
   el.addEventListener('timeupdate', onTime);
+  el.addEventListener('loadedmetadata', fitView);
+  window.addEventListener('report-clip', (e) => editClip(e.detail.id, e.detail).catch((err) => toast('오류: ' + err.message)));
   el.addEventListener('ended', () => onEnded());
   $('ed-seek').oninput = (e) => { stopPreview(); showAt(fromSlider(e.target.value)); };
   $('ed-start').oninput = (e) => { stopPreview(); a = Math.min(fromSlider(e.target.value), b - 0.5); if (a < 0) a = 0; showAt(a); renderAll(); };

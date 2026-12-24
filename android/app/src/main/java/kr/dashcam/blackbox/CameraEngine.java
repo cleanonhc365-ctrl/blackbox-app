@@ -235,7 +235,11 @@ public class CameraEngine implements LifecycleOwner {
             .build();
         videoCapture = new VideoCapture.Builder<>(recorder).setTargetRotation(targetRotation)
             .setTargetFrameRate(new android.util.Range<>(30, 30)).build();
-        preview = new Preview.Builder().setTargetRotation(targetRotation).build();
+        // 미리보기도 녹화와 같은 16:9로 맞춘다(4:3이면 녹화본에서 글자 왼쪽이 잘림)
+        preview = new Preview.Builder().setTargetRotation(targetRotation)
+            .setResolutionSelector(new androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
+                .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build())
+            .build();
         if (previewView != null) preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
         if (glThread == null) { glThread = new HandlerThread("overlay"); glThread.start(); }
@@ -299,7 +303,10 @@ public class CameraEngine implements LifecycleOwner {
         Canvas c = frame.getOverlayCanvas();
         c.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
         Rect crop = frame.getCropRect();
+        // 화면 방향에 맞춘 회전값(가로로 돌려도 글자가 눕지 않게 직접 계산)
         int rot = frame.getRotationDegrees();
+        Camera cam = camera;
+        if (cam != null) { try { rot = cam.getCameraInfo().getSensorRotationDegrees(targetRotation); } catch (Exception ignore) {} }
         int cw = crop.width(), ch = crop.height();
         int W = (rot % 180 == 0) ? cw : ch, H = (rot % 180 == 0) ? ch : cw;
         // 화면(보이는 방향) 좌표 → 버퍼 좌표
@@ -313,7 +320,7 @@ public class CameraEngine implements LifecycleOwner {
         c.save();
         c.concat(inv);
 
-        float s = H / 720f;
+        float s = Math.min(W, H) / 720f; // 가로·세로 모두 같은 크기로
         cal.setTimeInMillis(System.currentTimeMillis());
         String line1 = String.format(Locale.US, "%04d-%02d-%02d %02d:%02d:%02d",
             cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH),
@@ -334,7 +341,7 @@ public class CameraEngine implements LifecycleOwner {
         float w2 = line2.isEmpty() ? 0 : text.measureText(line2);
         float boxW = Math.max(w1, w2) + 24 * s;
         float boxH = (line2.isEmpty() ? 46 : 74) * s;
-        float x = 16 * s, y = H - boxH - 16 * s;
+        float x = Math.max(16 * s, W * 0.03f), y = H - boxH - Math.max(16 * s, H * 0.03f);
         bg.setColor(Color.argb(153, 0, 0, 0));
         c.drawRect(x, y, x + boxW, y + boxH, bg);
         text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
@@ -451,7 +458,7 @@ public class CameraEngine implements LifecycleOwner {
         JSONObject r = new JSONObject();
         if (!recording) return r;
         segLocked = true;
-        segTag = "shock".equals(kind) ? "충격 감지" : "수동 보호";
+        segTag = "shock".equals(kind) ? "충격 감지" : "mark".equals(kind) ? "위반" : "수동 보호";
         List<String> ids = new ArrayList<>();
         ids.add(segId);
         if (prevId != null && System.currentTimeMillis() - prevEnd < (segSec + 5) * 1000L) {
