@@ -80,32 +80,31 @@
         </div>
         <div id="ed-empty" class="card"><b>신고할 영상을 먼저 골라 주세요</b><p class="muted">보관함에서 영상을 재생하고 '시작'·'끝'을 누른 뒤 '신고하기'를 누르면 여기로 와요. 위 버튼으로 직접 고를 수도 있어요.</p></div>
         <div id="ed-main" class="hidden">
+          <div class="ed-stick">
           <div class="ed-view">
             <video id="ed-video" playsinline muted></video>
             <div class="ed-stamp" id="ed-stamp"></div>
             <button id="ed-play" class="ed-playbtn" aria-label="미리보기">▶</button>
           </div>
-          <div class="ed-sum" id="ed-sum"><div><span class="muted">신고할 구간</span><b id="ed-sum-range"></b></div><span id="ed-sum-len" class="ed-sum-len"></span></div>
+          <div class="ed-tbar" id="ed-tbar" aria-label="구간 막대: 손잡이를 끌어 시작·끝을 정해요">
+            <div class="ed-tsel" id="ed-tsel"></div>
+            <div class="ed-thandle" id="ed-ha"></div><div class="ed-thandle" id="ed-hb"></div>
+            <div class="ed-thead" id="ed-thead"></div>
+          </div>
+          <div class="ed-tctl">
+            <button id="ed-set-start" class="ed-tbtn">⟦ 시작 <b id="ed-start-t">00:00</b></button>
+            <span class="ed-tlen"><span id="ed-pos">00:00</span><b id="ed-range"></b></span>
+            <button id="ed-set-end" class="ed-tbtn">끝 <b id="ed-end-t">00:00</b> ⟧</button>
+          </div>
+          </div>
+          <div class="ed-sum hidden" id="ed-sum"><div><span class="muted">신고할 구간</span><b id="ed-sum-range"></b></div><span id="ed-sum-len" class="ed-sum-len"></span></div>
           <div id="ed-deadline" class="ed-deadline"></div>
           <details class="ed-adjust" id="ed-adjust">
-            <summary>구간 다시 조정 · 앞뒤 영상 붙이기</summary>
+            <summary>앞뒤 영상 붙이기</summary>
           <div class="ed-joinrow">
-            <button id="ed-prev" class="ed-mini">◀ 앞 구간 붙이기</button>
+            <button id="ed-prev" class="ed-mini">◀ 앞 붙이기</button>
             <span id="ed-parts" class="muted ed-partinfo"></span>
-            <button id="ed-next" class="ed-mini">뒤 구간 붙이기 ▶</button>
-          </div>
-          <div class="card ed-card">
-            <div class="ed-row"><b>구간 자르기</b><span id="ed-range" class="ed-amber"></span></div>
-            <div class="ed-label"><span>위치</span><span id="ed-pos">00:00</span></div>
-            <input type="range" id="ed-seek" min="0" max="1000" step="1" value="0" />
-            <div class="ed-label"><span>시작</span><span id="ed-start-t">00:00</span></div>
-            <input type="range" id="ed-start" min="0" max="1000" step="1" value="0" />
-            <div class="ed-label"><span>끝</span><span id="ed-end-t">00:00</span></div>
-            <input type="range" id="ed-end" min="0" max="1000" step="1" value="1000" />
-            <div class="ed-btnrow">
-              <button id="ed-set-start" class="ed-mini">지금 위치를 시작으로</button>
-              <button id="ed-set-end" class="ed-mini">지금 위치를 끝으로</button>
-            </div>
+            <button id="ed-next" class="ed-mini">뒤 붙이기 ▶</button>
           </div>
           </details>
           <div class="card ed-card">

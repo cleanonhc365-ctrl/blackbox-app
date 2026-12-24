@@ -173,12 +173,12 @@ async function onEnded() {
 }
 
 /* ---------- 화면 ---------- */
-const sliderVal = (t) => String(total ? Math.round((t / total) * 1000) : 0);
-const fromSlider = (x) => (Number(x) / 1000) * total;
+const pct = (t) => (total ? (t / total) * 100 : 0) + '%';
+const clock = (t) => { const { i, local } = locate(t); if (!parts[i]) return '--:--:--'; const d = new Date(parts[i].start + local * 1000); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 
 function renderPos() {
   $('ed-pos').textContent = mmss(pos);
-  $('ed-seek').value = sliderVal(pos);
+  $('ed-thead').style.left = pct(pos);
   const { i, local } = locate(pos);
   $('ed-stamp').textContent = parts[i] ? stamp(new Date(parts[i].start + local * 1000)) : '';
 }
@@ -209,15 +209,16 @@ const estMB = (p) => ((b - a) * (p.bps + AUDIO_BPS)) / 8 / 1_000_000 * 1.03;
 
 function renderAll() {
   const len = Math.max(0, b - a);
-  $('ed-range').textContent = `${mmssShort(a)} ~ ${mmssShort(b)} (${Math.round(len)}초)`;
+  $('ed-range').textContent = `${Math.round(len)}초`;
   { // 맨 위 요약: 실제 시각으로 보여 줌
     const ta = locate(a), tb = locate(b);
     const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
     $('ed-sum-range').textContent = parts.length ? `${hm(parts[ta.i].start + ta.local * 1000)} ~ ${hm(parts[tb.i].start + tb.local * 1000)}` : '';
     $('ed-sum-len').textContent = `${Math.round(len)}초`;
   }
-  $('ed-start').value = sliderVal(a); $('ed-end').value = sliderVal(b);
-  $('ed-start-t').textContent = mmss(a); $('ed-end-t').textContent = mmss(b);
+  $('ed-ha').style.left = pct(a); $('ed-hb').style.left = pct(b);
+  $('ed-tsel').style.left = pct(a); $('ed-tsel').style.width = total ? ((b - a) / total) * 100 + '%' : '0';
+  $('ed-start-t').textContent = clock(a); $('ed-end-t').textContent = clock(b);
   const { prev, next } = neighbors();
   $('ed-prev').disabled = !prev; $('ed-next').disabled = !next;
   $('ed-parts').textContent = parts.length > 1 ? `${parts.length}개 구간 연결 · 총 ${mmssShort(total)}` : `총 ${mmssShort(total)}`;
@@ -408,11 +409,32 @@ export function initEditor() {
   el.addEventListener('loadedmetadata', fitView);
   window.addEventListener('report-clip', (e) => editClip(e.detail.id, e.detail).catch((err) => toast('오류: ' + err.message)));
   el.addEventListener('ended', () => onEnded());
-  $('ed-seek').oninput = (e) => { stopPreview(); showAt(fromSlider(e.target.value)); };
-  $('ed-start').oninput = (e) => { stopPreview(); a = Math.min(fromSlider(e.target.value), b - 0.5); if (a < 0) a = 0; showAt(a); renderAll(); };
-  $('ed-end').oninput = (e) => { stopPreview(); b = Math.max(fromSlider(e.target.value), a + 0.5); if (b > total) b = total; showAt(b); renderAll(); };
-  $('ed-set-start').onclick = () => { a = Math.min(pos, b - 0.5); if (a < 0) a = 0; renderAll(); };
-  $('ed-set-end').onclick = () => { b = Math.max(pos, a + 0.5); if (b > total) b = total; renderAll(); };
+  // 구간 막대: 손잡이 근처를 잡으면 시작/끝을 끌고, 다른 곳은 재생 위치 이동. 끄는 동안 영상이 그 장면을 보여 줌
+  const bar = $('ed-tbar');
+  let drag = null, busy = false, want = null;
+  const timeAt = (x) => { const r = bar.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * total; };
+  const show = (t) => { want = t; if (busy) return; busy = true; showAt(want).finally(() => { busy = false; if (want !== pos && want != null) show(want); }); };
+  const move = (x) => {
+    const t = timeAt(x);
+    if (drag === 'a') { a = Math.max(0, Math.min(t, b - 0.5)); show(a); renderAll(); }
+    else if (drag === 'b') { b = Math.min(total, Math.max(t, a + 0.5)); show(b); renderAll(); }
+    else show(t);
+  };
+  bar.addEventListener('pointerdown', (e) => {
+    if (!total) return;
+    stopPreview();
+    const r = bar.getBoundingClientRect();
+    const xa = r.left + (a / total) * r.width, xb = r.left + (b / total) * r.width;
+    const da = Math.abs(e.clientX - xa), db = Math.abs(e.clientX - xb);
+    drag = Math.min(da, db) <= 28 ? (da <= db ? 'a' : 'b') : 'seek';
+    bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
+    move(e.clientX);
+  });
+  bar.addEventListener('pointermove', (e) => { if (drag) move(e.clientX); });
+  const end = () => { drag = null; bar.classList.remove('dragging'); };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  $('ed-set-start').onclick = () => { a = Math.min(pos, b - 0.5); if (a < 0) a = 0; renderAll(); toast('지금 장면을 시작으로 정했어요'); };
+  $('ed-set-end').onclick = () => { b = Math.max(pos, a + 0.5); if (b > total) b = total; renderAll(); toast('지금 장면을 끝으로 정했어요'); };
   $('ed-quality').onclick = (e) => { const q = e.target.closest('[data-q]'); if (!q) return; quality = q.dataset.q; renderAll(); };
   $('ed-kinds').onclick = (e) => { const k = e.target.closest('[data-k]'); if (!k) return; kind = kind === k.dataset.k ? '' : k.dataset.k; draftEdited = false; renderAll(); };
   $('ed-plate').oninput = () => { draftEdited = false; $('ed-draft').value = draftText(); };
