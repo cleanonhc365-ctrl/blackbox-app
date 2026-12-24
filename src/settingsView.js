@@ -47,7 +47,7 @@ function render() {
     const soon = it.key.startsWith('_');
     const on = soon ? false : settings.get(it.key);
     return `<div class="tog-row"><div><div>${it.label}${it.apk ? '<span class="apk">곧 추가</span>' : ''}</div><div class="sub">${it.sub}</div></div><button class="toggle ${on ? 'on' : ''}" data-t="${it.key}" aria-label="${it.label}" ${soon ? 'disabled' : ''}><span></span></button></div>`;
-  }).join('')}</div>`).join('') + '<div class="group"><div class="group-title">문제 진단</div><button class="chip" id="btn-diag" style="min-height:44px">진단 정보 보기</button><pre id="diag-out" style="white-space:pre-wrap;font-size:12px;color:#C9CDD3;margin:0"></pre></div>' + '<div class="muted small" style="padding:0 4px">버전 0.5.3 · 새 녹화 엔진</div>';
+  }).join('')}</div>`).join('') + '<div class="group"><div class="group-title">문제 진단</div><button class="chip" id="btn-diag" style="min-height:44px">진단 정보 보기</button><pre id="diag-out" style="white-space:pre-wrap;font-size:12px;color:#C9CDD3;margin:0"></pre></div>' + '<div class="muted small" style="padding:0 4px">버전 0.5.4 · 새 녹화 엔진</div>';
 }
 
 /** '다른 앱 위에 표시' 권한이 없으면 설정 화면을 열어 준다 */

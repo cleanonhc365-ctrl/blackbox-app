@@ -30,6 +30,7 @@ import android.util.Log;
 import android.util.Size;
 import android.view.Surface;
 import androidx.annotation.NonNull;
+import androidx.camera.core.AspectRatio;
 import androidx.camera.core.Camera;
 import androidx.camera.core.CameraEffect;
 import androidx.camera.core.CameraSelector;
@@ -232,13 +233,14 @@ public class CameraEngine implements LifecycleOwner {
         Recorder recorder = new Recorder.Builder()
             .setQualitySelector(QualitySelector.from(camQuality(), FallbackStrategy.lowerQualityOrHigherThan(Quality.HD)))
             .setTargetVideoEncodingBitRate(bitrate())
+            .setAspectRatio(AspectRatio.RATIO_4_3) // 센서 전체(4:3): 세로로 달아도 양옆이 잘리지 않음
             .build();
         videoCapture = new VideoCapture.Builder<>(recorder).setTargetRotation(targetRotation)
             .setTargetFrameRate(new android.util.Range<>(30, 30)).build();
-        // 미리보기도 녹화와 같은 16:9로 맞춘다(4:3이면 녹화본에서 글자 왼쪽이 잘림)
+        // 미리보기도 녹화와 같은 4:3으로 맞춘다(비율이 다르면 새긴 글자가 잘림)
         preview = new Preview.Builder().setTargetRotation(targetRotation)
             .setResolutionSelector(new androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
-                .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY).build())
+                .setAspectRatioStrategy(androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build())
             .build();
         if (previewView != null) preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
@@ -320,9 +322,8 @@ public class CameraEngine implements LifecycleOwner {
         c.save();
         c.concat(inv);
 
-        // 실제로 화면·영상에 보이는 칸: 버퍼가 4:3이어도 미리보기·녹화는 16:9(세로면 9:16)로 잘려 나간다.
-        // 그 보이는 칸 안에 글자를 그려야 잘리지 않는다
-        float want = 16f / 9f;
+        // 실제로 화면·영상에 보이는 칸(녹화 비율 4:3) 안에 글자를 그려야 잘리지 않는다
+        float want = 4f / 3f;
         float vw = W, vh = H;
         if (W >= H) { if ((float) W / H > want) vw = H * want; else vh = W / want; }
         else { if ((float) H / W > want) vh = W * want; else vw = H / want; }
@@ -343,23 +344,28 @@ public class CameraEngine implements LifecycleOwner {
         }
         text.setColor(Color.WHITE);
         text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        text.setTextSize(30 * s);
+        // 글자를 크게(예전의 약 1.5배). 주소가 길어 화면을 넘으면 그만큼 줄인다
+        float maxW = W - 2 * Math.max(16 * s, W * 0.03f);
+        float f1 = 46 * s, f2 = 32 * s;
+        text.setTextSize(f1);
         float w1 = text.measureText(line1);
         text.setTypeface(Typeface.DEFAULT);
-        text.setTextSize(20 * s);
+        text.setTextSize(f2);
         float w2 = line2.isEmpty() ? 0 : text.measureText(line2);
-        float boxW = Math.max(w1, w2) + 24 * s;
-        float boxH = (line2.isEmpty() ? 46 : 74) * s;
+        float k = Math.min(1f, maxW / (Math.max(w1, w2) + 36 * s));
+        s *= k; f1 *= k; f2 *= k; w1 *= k; w2 *= k;
+        float boxW = Math.max(w1, w2) + 36 * s;
+        float boxH = (line2.isEmpty() ? 66 : 108) * s;
         float x = Math.max(16 * s, W * 0.03f), y = H - boxH - Math.max(16 * s, H * 0.03f);
         bg.setColor(Color.argb(153, 0, 0, 0));
         c.drawRect(x, y, x + boxW, y + boxH, bg);
         text.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        text.setTextSize(30 * s);
-        c.drawText(line1, x + 12 * s, y + 34 * s, text);
+        text.setTextSize(f1);
+        c.drawText(line1, x + 18 * s, y + 50 * s, text);
         if (!line2.isEmpty()) {
             text.setTypeface(Typeface.DEFAULT);
-            text.setTextSize(20 * s);
-            c.drawText(line2, x + 12 * s, y + 62 * s, text);
+            text.setTextSize(f2);
+            c.drawText(line2, x + 18 * s, y + 92 * s, text);
         }
         c.restore();
         return true;

@@ -242,3 +242,14 @@ html:has(body.native-cam) { background: transparent; }
 .vtag { padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #3A1416; color: #FF8A8C; white-space: nowrap; font-weight: 700; }
 .clip.violation { border-color: #5A2023; }
 #player:not(.hidden) ~ #toast { bottom: auto; top: calc(var(--safe-top) + 56px); }
+
+/* v0.5.4: 아이콘 버튼 · 줄바꿈 방지 */
+.round.mark { font-size: 13px; white-space: nowrap; letter-spacing: -0.5px; }
+.clip-actions { flex-wrap: nowrap; gap: 8px; }
+.clip-actions .acts { display: flex; gap: 4px; margin-left: auto; }
+.clip-actions button.ib { flex: none; width: 34px; height: 34px; padding: 0; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); color: var(--amber); display: flex; align-items: center; justify-content: center; }
+.clip-actions button.ib.del { color: var(--muted); }
+.clip-actions button.ib .ic { width: 18px; height: 18px; }
+.lockbtn { flex: none; }
+.pv-actions .pv-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 6px 4px; font-size: 12px; white-space: nowrap; min-height: 54px; }
+.pv-actions .pv-btn .ic { width: 20px; height: 20px; }

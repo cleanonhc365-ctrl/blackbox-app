@@ -18,6 +18,9 @@ let shown = [];
 const LOCK = '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const UNLOCK = '<svg class="ic" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.7-1.5"/></svg>';
 const CHECK = '<svg class="ic" viewBox="0 0 24 24" style="width:18px;height:18px;stroke-width:3"><path d="M5 12l5 5L20 7"/></svg>';
+const I_REPORT = '<svg class="ic" viewBox="0 0 24 24"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg>';
+const I_SHARE = '<svg class="ic" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>';
+const I_DEL = '<svg class="ic" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>';
 const PLAY = '<svg class="ic" viewBox="0 0 24 24" style="color:#fff"><path d="M8 5v14l11-7z"/></svg>';
 const mb = (b) => (b >= 1024 * 1048576 ? (b / 1073741824).toFixed(1) + 'GB' : (b / 1048576).toFixed(b > 100 * 1048576 ? 0 : 1) + 'MB');
 const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -40,9 +43,7 @@ function render() {
   list.innerHTML = shown.map((c) => {
     const d = new Date(c.start);
     const days = Math.floor((today - startOfDay(c.start)) / 86400000);
-    // 신고 기한 안내(설정의 기한 기준, 기본 7일)
-    const left = (settings.get('deadline') || 7) - days;
-    const dl = left <= 0 ? '<span class="dtag over">신고 기한 지남</span>' : left <= 2 ? `<span class="dtag late">신고 ${left}일 남음</span>` : `<span class="dtag">신고 ${left}일 남음</span>`;
+    const dl = ''; // 목록의 '신고 N일 남음'은 사용자 요청으로 뺌(신고편집 화면 안내는 유지)
     const mk = marksIn(c);
     const vt = mk.length || c.tag === '위반' ? `<span class="vtag">위반${mk.length > 1 ? ' ' + mk.length : ''}</span>` : '';
     const on = picked.has(c.id);
@@ -52,7 +53,7 @@ function render() {
       <div class="clip-info">
         <div class="clip-time"><span class="muted" style="font-size:12px">${d.getMonth() + 1}/${d.getDate()}</span> <b>${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}</b></div>
         <div class="clip-sub">${esc(c.tag)} · ${mb(c.size)}${c.addr ? ' · ' + esc(c.addr) : ''}</div>
-        ${selecting ? `<div class="clip-actions">${vt}${dl}</div>` : `<div class="clip-actions">${vt}${dl}<button data-act="report">신고</button><button data-act="share">공유</button><button data-act="del" class="del">삭제</button></div>`}
+        ${selecting ? `<div class="clip-actions">${vt}${dl}</div>` : `<div class="clip-actions">${vt}${dl}<span class="acts"><button data-act="report" class="ib" aria-label="신고">${I_REPORT}</button><button data-act="share" class="ib" aria-label="공유">${I_SHARE}</button><button data-act="del" class="ib del" aria-label="삭제">${I_DEL}</button></span></div>`}
       </div>
       ${selecting ? (c.locked ? `<span class="lockbtn on" aria-label="잠금됨">${LOCK}</span>` : '') : `<button class="lockbtn ${c.locked ? 'on' : ''}" data-act="lock" aria-label="잠금 보호 켜기/끄기">${c.locked ? LOCK : UNLOCK}</button>`}
     </div>`;
