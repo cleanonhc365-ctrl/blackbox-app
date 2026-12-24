@@ -45,11 +45,11 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
 .schip { padding: 4px 8px; border-radius: 6px; background: #2A2110; color: #FFC85C; }
 .schip.ok { background: #12261C; color: #7FE3B0; }
 .schip.neutral { background: var(--surface); color: #C9CDD3; }
-.controls { display: flex; align-items: center; justify-content: space-around; padding: 16px 12px; gap: 6px; }
-.round { width: 56px; height: 56px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; }
+.controls { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px; gap: 4px; }
+.round { width: min(52px, 12.5vw); height: min(52px, 12.5vw); border-radius: 50%; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; }
 .round.off { color: #6B7078; }
-.rec { width: 84px; height: 84px; border-radius: 50%; border: 4px solid var(--text); background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
-.rec span { display: block; width: 62px; height: 62px; border-radius: 50%; background: var(--red); transition: all .2s; }
+.rec { width: min(78px, 19vw); height: min(78px, 19vw); border-radius: 50%; border: 4px solid var(--text); background: transparent; display: flex; align-items: center; justify-content: center; padding: 0; }
+.rec span { display: block; width: 74%; height: 74%; border-radius: 50%; background: var(--red); transition: all .2s; }
 .rec.on span { width: 30px; height: 30px; border-radius: 6px; }
 
 /* 보관함 */
@@ -125,7 +125,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; }
     padding: 0 8px 0 12px; gap: 10px; }
   #screen-drive .controls .rec { grid-column: 1 / 3; order: -1; }
   .round { width: 52px; height: 52px; }
-  .rec { width: 72px; height: 72px; } .rec span { width: 52px; height: 52px; }
+  .rec { width: 72px; height: 72px; }
   .toast { bottom: 24px; left: 96px; }
 }
 .round, .rec { flex: none; aspect-ratio: 1; }

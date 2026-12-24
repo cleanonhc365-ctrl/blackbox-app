@@ -320,6 +320,15 @@ public class CameraEngine implements LifecycleOwner {
         c.save();
         c.concat(inv);
 
+        // 실제로 화면·영상에 보이는 칸: 버퍼가 4:3이어도 미리보기·녹화는 16:9(세로면 9:16)로 잘려 나간다.
+        // 그 보이는 칸 안에 글자를 그려야 잘리지 않는다
+        float want = 16f / 9f;
+        float vw = W, vh = H;
+        if (W >= H) { if ((float) W / H > want) vw = H * want; else vh = W / want; }
+        else { if ((float) H / W > want) vh = W * want; else vw = H / want; }
+        float ox = (W - vw) / 2f, oy = (H - vh) / 2f;
+        c.translate(ox, oy);
+        W = Math.round(vw); H = Math.round(vh);
         float s = Math.min(W, H) / 720f; // 가로·세로 모두 같은 크기로
         cal.setTimeInMillis(System.currentTimeMillis());
         String line1 = String.format(Locale.US, "%04d-%02d-%02d %02d:%02d:%02d",
